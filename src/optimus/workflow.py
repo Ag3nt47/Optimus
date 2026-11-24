@@ -838,10 +838,22 @@ class Workflow:
                 return result
             stages.append((FINAL_VERIFICATION_STAGE,
                            'Checking the selected operations against their saved evidence and fresh local state. Review-only, unknown and failed outcomes stay explicit; no new changes are applied.', final_verification))
+            from .startup_job_reuse import service as startup_reuse_service
+            startup_reuse = startup_reuse_service(self.backend)
+            startup_titles = {WINDOWS_SOFTWARE: 'apps', WINDOWS_DRIVERS: 'drivers', WINDOWS_DRIVER_REVIEW: 'drivers'}
+
+            def recent_startup_result(title):
+                key = startup_titles.get(title)
+                return startup_reuse.get(key, configuration) if startup_reuse is not None and key else None
+
             parallel_specs = []
             parallel_launch_after = None
             if configuration['parallel_app_updates_enabled']:
-                stages, parallel_specs, parallel_launch_after = parallel_installer_stages(stages, (WINDOWS_SOFTWARE, WINDOWS_DRIVERS, WINDOWS_DRIVER_REVIEW))
+                # Reused stages remain in the foreground. A background updater
+                # replaces the original closure, so wrapping only that closure
+                # would still start another discovery/installer pass.
+                fresh_titles = tuple(title for title in startup_titles if recent_startup_result(title) is None)
+                stages, parallel_specs, parallel_launch_after = parallel_installer_stages(stages, fresh_titles)
             total_stages = len(stages) + len(parallel_specs)
             completed = 0
             joined = False
@@ -910,6 +922,7 @@ class Workflow:
                 try:
                     from .adaptive_maintenance import checkpoint, deferred_result
                     assessment = checkpoint(self.backend, title=title)
+                    reused = recent_startup_result(title) if not parallel_barrier else None
                     if not navigation_available:
                         result = {'skipped': True, 'navigation_blocked': True, 'requiresReview': True, 'failed_items': 0,
                                   'note': 'The preceding maintenance item has an unresolved outcome; this stage was not started.'}
@@ -917,6 +930,10 @@ class Workflow:
                         result = {'skipped': True, 'cancelled': True, 'navigation_cancelled': True, 'navigation_not_started': True,
                                   'failed_items': 0, 'installer_started': False, 'outcomeKnown': True,
                                   'note': 'You skipped this exact maintenance stage before it started.'}
+                    elif reused is not None:
+                        # This is evidence from startup, never an installer
+                        # input or a claim of work performed by this run.
+                        result = reused
                     elif assessment is not None and not assessment['allowed']:
                         result = deferred_result(assessment)
                     elif cleanup_barrier and title in BEFORE_UPDATES:
@@ -991,7 +1008,7 @@ class Workflow:
                                 key: _bounded_scan_evidence(evidence)}
                 if title in (WINDOWS_SOFTWARE, WINDOWS_DRIVERS, 'Check or install Windows security updates'):
                     parallel_barrier = parallel_barrier or installer_barrier(stage.get('result'))
-                    if serial_job is None and not (isinstance(stage.get('result'), dict) and stage['result'].get('blocked_by_prior_installer')):
+                    if serial_job is None and not (isinstance(stage.get('result'), dict) and (stage['result'].get('blocked_by_prior_installer') or stage['result'].get('startup_reused'))):
                         record_installer_outcome(self.backend, run_id, title, stage.get('result'))
                 if title == stages[0][0]:
                     report['stages'].insert(0, stage)
@@ -1021,6 +1038,9 @@ class Workflow:
                 if report['cancelled']:
                     percentage = min(99, percentage)
                 description = stage.get('error', f"{title}: {stage['status']}")
+                reused = isinstance(stage.get('result'), dict) and stage['result'].get('startup_reused') is True
+                if reused:
+                    description = stage['result']['note']
                 insight_summary = ''
                 if title == 'Summarize resource and startup changes' and isinstance(stage.get('result'), dict):
                     insight_summary = str(stage['result'].get('summary', ''))[:4000]
@@ -1031,6 +1051,8 @@ class Workflow:
                 if title in ('Check drive space buffers', 'Recheck drive space buffers') and isinstance(stage.get('result'), dict):
                     description = str(stage['result'].get('summary') or description)
                 scan_fields = {}
+                if reused:
+                    scan_fields['startup_reused'] = True
                 if title == 'Scan for spyware and malware':
                     outcome = stage.get('result') if isinstance(stage.get('result'), dict) else {}
                     scan_fields = {'scan_status': outcome.get('status', stage['status']),

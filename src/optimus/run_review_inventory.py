@@ -139,12 +139,18 @@ def invalidate_on_mutation(operation):
     """Drop review evidence before entry and after every returned/failed call."""
     @wraps(operation)
     def guarded(backend, *args, **kwargs):
+        from .startup_job_reuse import service as startup_reuse_service
         inventory = service(backend)
+        startup_reuse = startup_reuse_service(backend)
         if inventory is not None:
             inventory.invalidate()
+        if startup_reuse is not None:
+            startup_reuse.invalidate()
         try:
             return operation(backend, *args, **kwargs)
         finally:
             if inventory is not None:
                 inventory.invalidate()
+            if startup_reuse is not None:
+                startup_reuse.invalidate()
     return guarded

@@ -343,6 +343,10 @@ class WindowsAppPresence:
                     quiescent=quiescent, restart_pending=pending,
                     download_hashes=(fresh['catalog']['installer_sha256'],))
             return value
+        from .startup_job_reuse import service as startup_reuse_service
+        startup_reuse = startup_reuse_service(self.backend)
+        if startup_reuse is not None:
+            startup_reuse.invalidate()
         try:
             options = {'environment': attempt.environment} if attempt is not None and attempt.environment else {}
             result = self._run(arguments, timeout=1800, progress_callback=progress_callback, **options)
@@ -358,6 +362,9 @@ class WindowsAppPresence:
             return with_payload({'installer_started': True, 'outcomeKnown': False, 'running': True,
                 'uncertain': True, 'requiresReview': True, 'error': str(error)[:2000],
                 'note': 'Application installer outcome is unknown; no automatic retry is allowed.'})
+        finally:
+            if startup_reuse is not None:
+                startup_reuse.invalidate()
         try:
             _require(getattr(result, 'capture_complete', True) is True,
                      'The package-manager transcript was incomplete; its native outcome needs review.')

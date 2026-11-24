@@ -567,10 +567,24 @@ class Backend(ExtendedMaintenanceBackend):
         return {'opened': 'Windows Installed apps', 'search': record.get('Name'), 'note': 'Use the registered Windows uninstall action for this application.'}
 
     def updates_scan(self):
-        return self.maintenance.updates_scan()
+        self._invalidate_startup_update_result('apps')
+        try:
+            return self.maintenance.updates_scan()
+        finally:
+            self._invalidate_startup_update_result('apps')
 
     def updates_scan_cancellable(self, cancel_event=None):
-        return self.maintenance.updates_scan(cancel_event=cancel_event)
+        self._invalidate_startup_update_result('apps')
+        try:
+            return self.maintenance.updates_scan(cancel_event=cancel_event)
+        finally:
+            self._invalidate_startup_update_result('apps')
+
+    def _invalidate_startup_update_result(self, key):
+        from .startup_job_reuse import service
+        startup_reuse = service(self)
+        if startup_reuse is not None:
+            startup_reuse.invalidate(key)
 
     def recheck_held_updates(self, packages, *, cancel_event=None, item_callback=None):
         return self.maintenance.recheck_held_updates(packages, cancel_event=cancel_event, item_callback=item_callback)
@@ -675,6 +689,7 @@ class Backend(ExtendedMaintenanceBackend):
                 pass  # A display observer cannot abandon or replay discovery.
 
     def _driver_updates_scan_raw(self, *, progress_callback=None, cancel_event=None):
+        self._invalidate_startup_update_result('drivers')
         self._driver_discovery_progress(progress_callback, 'scan')
         options = ({'progress_callback': progress_callback, 'reportProgress': True}
                    if progress_callback is not None else {})
@@ -685,6 +700,8 @@ class Backend(ExtendedMaintenanceBackend):
         except Exception as error:
             return {'updates': [], 'resultCode': 4, 'source': 'Windows Update', 'error': str(error),
                     'outcomeKnown': False, 'running': True}
+        finally:
+            self._invalidate_startup_update_result('drivers')
         if not isinstance(scan, dict):
             return {'updates': [], 'resultCode': 4, 'source': 'Windows Update',
                     'error': 'Windows Update returned no usable scan report.'}

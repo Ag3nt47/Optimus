@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.56
+
+- Reuse complete successful startup app and driver results in Auto Clean for
+  up to 15 minutes in the same session with unchanged settings. Changes and
+  incomplete, failed, skipped or review-needed outcomes require fresh checks.
+- Label reused startup results in regular scan progress and completion without
+  counting earlier installations or downloads as work performed by the new run.
+- Preserve Defender's fresh protection and threat checks before its existing
+  recent-scan reuse; manual app and driver refreshes continue to scan on demand.
+
 ## 0.12.55
 
 - Show startup app updates held for review or deferred before installation as

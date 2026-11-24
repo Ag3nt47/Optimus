@@ -1,4 +1,4 @@
 """Optimus: Computer optimization tool."""
-__version__ = "0.12.55"
+__version__ = "0.12.56"
 
 

@@ -2711,6 +2711,8 @@ class WorkflowWorkerCard(QFrame):
                 self._progress_activity.start()
             self._last_progress = percentage
             self.completion.setText(f'Overall: {percentage:.0f}%')
+        elif raw_status == 'reused':
+            self.completion.setText('Overall: startup result reused')
         elif raw_status == 'completed':
             self.completion.setText('Overall: 100%')
         else:
@@ -2740,7 +2742,8 @@ class WorkflowWorkerCard(QFrame):
                   'waiting_for_maintenance': 'Waiting for maintenance',
                   'waiting_for_installer': 'Waiting for installer',
                   'waiting_for_preparation': 'Waiting for update preparation',
-                  'completed': 'Completed', 'completed_with_errors': 'Completed; review findings',
+                  'completed': 'Completed', 'reused': 'Startup result reused',
+                  'completed_with_errors': 'Completed; review findings',
                   'deferred': 'Deferred', 'cancelled': 'Cancelled', 'failed': 'Failed',
                   'needs_review': 'Needs review', 'stopped': 'Stopped'}
         self.status.setText({'software_updates': 'Waiting for application updates', 'driver_updates': 'Waiting for driver updates'}
@@ -2772,7 +2775,7 @@ class WorkflowWorkerCard(QFrame):
         label = self._item_progress.get('label') if self._item_progress else state.get('current_package')
         self._current_item_label = (' '.join(label.split())[:300] if isinstance(label, str)
             and raw_status not in ('not_started', 'not_selected', 'not_run', 'completed', 'failed',
-                'cancelled', 'stopped', 'deferred', 'needs_review', 'completed_with_errors') else '')
+                'cancelled', 'stopped', 'deferred', 'needs_review', 'completed_with_errors', 'reused') else '')
         if self._compact:
             self._show_live_status()
         self._fit_status()
@@ -2803,6 +2806,10 @@ class WorkflowWorkerCard(QFrame):
             self.progress.setFormat('Percentage unavailable' if raw_status in ('running', 'scanning') else
                 'Not started' if raw_status == 'not_started' else
                 'Recent scan reused; no new scan' if raw_status == 'skipped' else 'Scan completion unverified')
+        elif raw_status == 'reused':
+            self.progress.setRange(0, 1)
+            self.progress.setValue(0)
+            self.progress.setFormat('Startup result reused; no new work')
         elif maintenance:
             self.progress.setRange(0, 100)
             self.progress.setValue(max(0, min(100, int(state.get('percentage') or 0))))
@@ -2861,13 +2868,15 @@ class WorkflowWorkerCard(QFrame):
         self._live_worker_metrics, self._live_computer_metrics = dict(metrics), dict(computer)
         cpu = metrics.get('cpu_percent')
         terminal = self._raw_status in ('completed', 'completed_with_errors', 'failed', 'needs_review',
-            'cancelled', 'stopped', 'not_started', 'not_selected', 'not_run', 'deferred', 'skipped')
+            'cancelled', 'stopped', 'not_started', 'not_selected', 'not_run', 'deferred', 'skipped', 'reused')
         if getattr(self, '_finished_with_skips', False):
             health, label = 'waiting', 'Finished with skips; review findings'
         elif self._raw_status in ('failed', 'needs_review', 'completed_with_errors'):
             health, label = 'error', 'Needs attention'
         elif self._raw_status in ('not_started', 'not_selected', 'not_run'):
             health, label = 'unverified', 'Not running'
+        elif self._raw_status == 'reused':
+            health, label = 'complete', 'Startup result reused; no new work'
         elif self._raw_status == 'completed':
             health, label = 'complete', 'Finished'
         elif self._raw_status == 'skipped':
@@ -3753,6 +3762,7 @@ class OptimizationProgressWindow(QDialog):
                 'Review or install approved native package updates': 'software_updates',
                 'Recheck remaining approved application updates': 'software_updates',
                 'Install approved driver updates': 'driver_updates',
+                'Review available driver updates': 'driver_updates',
                 'Recheck remaining approved Windows Update drivers': 'driver_updates'}.get(stage)
 
     @Slot(object)
@@ -3820,17 +3830,18 @@ class OptimizationProgressWindow(QDialog):
         job_ids = {job.get('id') for job in jobs if isinstance(job, dict)} if isinstance(jobs, list) else set()
         sequential_worker = self._update_stage_worker(stage)
         if sequential_worker and sequential_worker not in job_ids:
-            status = state.get('stage_status')
+            reused = state.get('startup_reused') is True
+            status = 'reused' if reused else state.get('stage_status')
             if not status:
                 marker = display(state.get('log')).partition(':')[0].casefold()
                 status = marker if marker in ('completed', 'failed', 'cancelled') else 'running'
             clock = self._foreground_update_clocks.get(sequential_worker)
-            if clock is None:
+            if clock is None and not reused:
                 clock = self._foreground_update_clocks[sequential_worker] = QElapsedTimer()
                 clock.start()
             self.worker_cards[sequential_worker].update_state({'status': status, 'description': description or stage,
-                'item_progress': state.get('item_progress'),
-                'elapsed_seconds': clock.elapsed() / 1000})
+                'item_progress': None if reused else state.get('item_progress'),
+                'elapsed_seconds': 0 if reused else clock.elapsed() / 1000})
         if isinstance(jobs, list):
             descriptions = []
             compact_descriptions = []
@@ -4021,6 +4032,15 @@ class OptimizationProgressWindow(QDialog):
             worker = self._update_stage_worker(display(field(item, 'title', 'name')))
             if worker:
                 outcome = item.get('result') if isinstance(item.get('result'), dict) else {}
+                if outcome.get('startup_reused') is True:
+                    evidence = outcome.get('driver_scan') or outcome.get('app_scan')
+                    summary = evidence.get('summary') if isinstance(evidence, dict) else None
+                    details = str(outcome.get('note') or 'Reused the completed startup result; no new scan or installer ran.')
+                    if isinstance(summary, str) and summary and summary not in details:
+                        details += ' Startup scan: ' + summary
+                    self.worker_cards[worker].update_state({'status': 'reused',
+                        'description': details, 'elapsed_seconds': 0})
+                    continue
                 status = 'deferred' if outcome.get('skipped') else item.get('status', 'needs_review')
                 clock = self._foreground_update_clocks.get(worker)
                 details = display(outcome.get('stop_reason') or item.get('error') or outcome.get('note')

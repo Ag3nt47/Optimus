@@ -363,6 +363,14 @@ class OutcomeVerification:
             if isinstance(value, list): self._add(checks, 'review', title, 'not_applicable', 'This stage collected records and claimed no maintenance change.')
             else: self._add(checks, 'stage_result', title, 'unverified', 'The original stage has no usable outcome record.')
             return
+        if (title in ('Review or update configured software', 'Install approved driver updates',
+                      'Review available driver updates')
+                and value.get('startup_reused') is True and value.get('read_only') is True
+                and value.get('installer_started') is False and value.get('items') == []):
+            self._add(checks, 'startup_result_reuse', title, 'not_applicable',
+                      'This stage displays a completed startup result; no new scan or installation is claimed.',
+                      note=str(value.get('note', ''))[:500])
+            return
         if title in _TOOLKIT_FILE_STAGES:
             for check in toolkit_cleanup_checks(value, stopped=self._stopped, maximum=max(0, _MAX_FILES - self.files_checked)):
                 self._add(checks, 'toolkit_file_postcondition', title, check['status'], check['reason'],

@@ -52,6 +52,8 @@ PORTABLE_SUITES = (
     'test_integrity_lifecycle.py', 'test_toolkit_report_archive.py',
     'test_toolkit_verification.py',
     'test_navigation_scroll_geometry.py', 'test_ui_final_verification.py',
+    'test_startup_job_reuse.py', 'test_ui_startup_reuse.py',
+    'test_startup_reuse_invalidation.py',
 )
 
 

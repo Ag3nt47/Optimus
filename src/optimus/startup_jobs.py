@@ -265,6 +265,11 @@ def run_startup_jobs(backend: Any, settings: dict, *, cancel_event: Any = None,
         _notify(progress, dict(report, current=0, total=total, description=report['detail']))
         return report
     try:
+        from .startup_job_reuse import service as startup_reuse_service
+        startup_reuse = startup_reuse_service(backend, create=True)
+        # A new pass replaces earlier evidence, including when a retry is
+        # subsequently skipped, cancelled or fails before completing a job.
+        startup_reuse.invalidate()
         reconcile = getattr(backend, 'reconcile_completed_updates', None)
         if callable(reconcile):
             try:
@@ -336,6 +341,8 @@ def run_startup_jobs(backend: Any, settings: dict, *, cancel_event: Any = None,
                               'review the saved outcome before retrying.')
                 report['detail'] = unresolved
             entry['seconds'] = round(time.monotonic() - started, 1)
+            entry['finished_at'] = _utc()
+            startup_reuse.record(key, configuration, entry)
             report['jobs'].append(entry)
             _notify(progress, dict(entry, current=index + 1, total=total,
                                    description=title + ': ' + entry['status']))
