@@ -493,7 +493,10 @@ def _stop_reason(value, *, prior=False):
 
 def _prior_installer_barrier(backend, report):
     security = report.get('security_review')
-    if isinstance(security, dict) and security.get('reboot_required') is True:
+    # A Windows read-only snapshot is not an installer receipt. Its restart
+    # observation can be stale after a reboot; execution checks fresh Windows
+    # security status before the first installer. Native behavior is unchanged.
+    if _native(backend) and isinstance(security, dict) and security.get('reboot_required') is True:
         return 'The completed run reported a pending restart. Review Windows Update before another installer.'
     for channel in CHANNELS:
         for value, failed in _channel_results(report, channel):

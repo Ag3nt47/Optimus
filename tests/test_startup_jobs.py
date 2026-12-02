@@ -34,7 +34,8 @@ class Backend:
 
 def settings(**changes):
     value = dict(DEFAULTS)
-    value.update(driver_updates_enabled=True, software_updates_enabled=True, spyware_scan_enabled=True)
+    value.update(startup_jobs_enabled=True, driver_updates_enabled=True,
+                 software_updates_enabled=True, spyware_scan_enabled=True)
     value.update(changes)
     return value
 
@@ -72,8 +73,9 @@ class StartupJobTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def test_defaults_turn_the_feature_on(self):
-        for key in ('startup_jobs_enabled', 'zero_breach_enabled', 'tracker_blocking_enabled', 'keep_running_on_close'):
+    def test_defaults_disable_independent_startup_work_but_retain_legacy_keys(self):
+        self.assertIs(DEFAULTS['startup_jobs_enabled'], False)
+        for key in ('zero_breach_enabled', 'tracker_blocking_enabled', 'keep_running_on_close'):
             self.assertIs(DEFAULTS[key], True)
 
     def test_runs_every_enabled_job_in_order_and_saves_a_report(self):

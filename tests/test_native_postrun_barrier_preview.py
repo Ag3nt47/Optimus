@@ -178,3 +178,48 @@ def test_nested_shared_or_unresolved_evidence_overrules_app_only_preflight_scope
     service = backend(tmp_path, settings, source)
     assert _prior_installer_barrier(service, source)
     assert [row['id'] for row in service.available_fixes(source, settings)['actions']] == ['enable_firewall']
+
+
+@pytest.mark.parametrize('current_restart', [False, True, None])
+def test_old_windows_restart_snapshot_uses_fresh_execution_readiness(tmp_path, current_restart):
+    settings = all_update_settings()
+    source = source_report(settings)
+    source['security_review'].update(reboot_required=True, recommendations=[])
+    before = copy.deepcopy(source)
+    service = backend(tmp_path, settings, source)
+    service.is_admin = Mock(return_value=True)
+    service.security_status.return_value['reboot_required'] = current_restart
+
+    assert _prior_installer_barrier(service, source) == ''
+    preview = service.available_fixes(source, settings)
+    assert {row['id'] for row in preview['actions']} == set(CHANNELS)
+    service.security_status.assert_not_called()
+    assert source == before
+
+    result = service.apply_available_fixes(source, settings)
+    if current_restart is False:
+        service.updates_scan.assert_called_once()
+        service.update_app_unattended.assert_called_once()
+        service.windows_security_updates.assert_called_once()
+        service.driver_updates_scan.assert_called_once()
+        assert result['counts']['deferred'] == 0
+    else:
+        assert result['counts']['deferred'] == 3
+        for name in ('updates_scan', 'update_app_unattended',
+                     'windows_security_updates', 'driver_updates_scan'):
+            getattr(service, name).assert_not_called()
+        for row in result['stages']:
+            if row.get('action_id') in CHANNELS:
+                assert row['result']['installer_started'] is False
+                assert row['result']['outcomeKnown'] is True
+                assert row['result']['running'] is False
+    assert source == before
+
+
+def test_native_restart_snapshot_retains_existing_barrier(tmp_path):
+    settings = all_update_settings()
+    source = source_report(settings)
+    source['security_review']['reboot_required'] = True
+    service = backend(tmp_path, settings, source, native=True)
+    assert 'pending restart' in _prior_installer_barrier(service, source).lower()
+    service.security_status.assert_not_called()

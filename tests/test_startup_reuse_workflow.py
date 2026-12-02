@@ -17,7 +17,7 @@ def configuration(**changes):
     settings = copy.deepcopy(workflow_module.DEFAULTS)
     settings.update({key: False for key in workflow_module.WINDOWS_REMOVAL_KEYS})
     settings.update({key: False for key in settings if key.startswith('privacy_')})
-    settings.update(cleanup_enabled=False, browser_cache_enabled=False,
+    settings.update(startup_jobs_enabled=True, cleanup_enabled=False, browser_cache_enabled=False,
         driver_updates_enabled=True, software_updates_enabled=True,
         spyware_scan_enabled=False, zero_breach_enabled=False,
         tracker_blocking_enabled=False, craft_updates_enabled=False)

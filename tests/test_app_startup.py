@@ -210,3 +210,33 @@ def test_smoke_test_remains_read_only_without_saved_background_actions(monkeypat
     controller.assert_not_called()
     window_factory.assert_called_once_with(backend, smoke_test=True)
     assert timer.singleShot.call_args.args[0] == 11000
+
+
+def test_normal_gui_never_dispatches_legacy_startup_scans(monkeypatch, tmp_path):
+    import optimus.backend
+
+    backend = SimpleNamespace(data_dir=tmp_path,
+        preferences=Mock(return_value={'startup_jobs_enabled': True}),
+        analysis_start=Mock(), optimize=Mock(), close=Mock())
+    monkeypatch.setattr(optimus.backend, 'Backend', lambda: backend)
+    monkeypatch.setattr(app.sys, 'platform', 'win32')
+    monkeypatch.setattr(app, 'ctypes', SimpleNamespace(windll=SimpleNamespace(shell32=Mock())))
+
+    class Window(Mock):
+        startup_passes = 0
+
+        def begin_startup_jobs(self):
+            self.startup_passes += 1
+
+    gui, window, controller = Mock(), Window(), Mock()
+    gui.exec.return_value = 0
+    with patch('optimus.elevation.startup_administrator', return_value={'started': False}), \
+         patch('PySide6.QtWidgets.QApplication', return_value=gui), \
+         patch('PySide6.QtCore.QTimer'), patch('PySide6.QtGui.QIcon'), \
+         patch('optimus.ui.OptimusWindow', return_value=window), \
+         patch('optimus.gui_startup.SetupAutomationController', return_value=controller):
+        assert app.main(['--no-orb']) == 0
+    assert window.startup_passes == 0
+    window.show.assert_called_once_with()
+    backend.optimize.assert_not_called()
+    backend.analysis_start.assert_not_called()

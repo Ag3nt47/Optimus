@@ -28,7 +28,9 @@ The Codex profile is optional. Leaving it off preserves existing process priorit
 
 Save the configuration, return to the main window, and use **1 click Optimize and debloat**. Its progress window shows the actual current stage, description, worker/process information, log, and completed-stage percentage. A completed percentage does not mean every individual item succeeded: read the returned results, skipped items and failed stages.
 
-Startup checks remain a smaller set than full maintenance. On Windows, Auto Clean can reuse a complete, successful startup app or driver result for up to 15 minutes in the same app session when the saved settings are unchanged and no intervening changes were made through Optimus. Its worker card says **Startup result reused**; the earlier result stays in the report, and prior installations and downloads are not counted again. Failed, cancelled, incomplete or review-needed checks run again. Manual update checks request fresh results and replace older evidence; use them after changes made outside Optimus. Defender keeps its separate recent-scan policy and fresh protection checks.
+Opening or restarting Optimus no longer runs a separate driver, app, virus/spyware, Zero Breach or tracker pass. Use the normal Auto Clean workflow or the existing manual tools. A saved on-launch Auto Clean cadence still runs once per app session after its normal review/approval; other saved schedules remain unchanged. Legacy startup-only preferences do not start work. Existing startup-result labels remain readable in saved reports.
+
+When applying follow-up updates, Optimus checks current Windows restart readiness before starting an installer. An earlier read-only security snapshot does not keep updates blocked after Windows has cleared that state. A currently pending or unverifiable restart, insufficient current disk space and unresolved installer outcomes still require review.
 
 **Cancel after current stage** requests a stop at a workflow boundary. A stage already applying changes must finish; cancellation does not roll back earlier stages.
 

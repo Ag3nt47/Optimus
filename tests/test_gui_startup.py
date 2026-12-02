@@ -197,3 +197,19 @@ def test_startup_memory_does_not_enable_manual_mode(tmp_path):
     controller._startup_attempted = True
     controller.tick()
     window.start_optimization.assert_not_called()
+
+
+@pytest.mark.parametrize('legacy_enabled', [False, True])
+def test_regular_startup_cadence_runs_once_without_startup_job_controller(tmp_path, monkeypatch, legacy_enabled):
+    settings = {'setup_version': startup.CURRENT_SETUP_VERSION,
+                'automation_mode': 'startup', 'startup_jobs_enabled': legacy_enabled}
+    controller, _, window = fixture(tmp_path, settings)
+    window._startup_jobs = None
+    monkeypatch.setattr(startup, 'load_attempt', Mock(return_value=None))
+    check = Mock(return_value=True)
+    monkeypatch.setattr(startup, 'due', check)
+    for _ in range(5):
+        controller.tick()
+    window.start_optimization.assert_called_once_with()
+    check.assert_called_once()
+    assert controller._startup_attempted is True

@@ -116,10 +116,9 @@ DEFAULTS = {
     'windows_security_updates_install_approved': False,
     'windows_security_update_agreements_accepted': False,
     'legacy_patch_review_enabled': False,
-    # Re-run the driver updater, app updater and virus/spyware scan (plus Zero
-    # Breach and tracker blocking) every time Optimus starts or restarts.
-    # Each job still uses its own saved approvals and enablement switch.
-    'startup_jobs_enabled': True,
+    # Retain legacy keys for saved-preference compatibility. The GUI no longer
+    # dispatches independent startup jobs; regular maintenance owns its scans.
+    'startup_jobs_enabled': False,
     'zero_breach_enabled': True,
     'tracker_blocking_enabled': True,
     # X hides Optimus to the tray while work runs; Quit in the tray stops it.

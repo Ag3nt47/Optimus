@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.57
+
+- Remove the independent launch-time driver, app, virus/spyware, Zero Breach and
+  tracker pass and its obsolete settings controls. Regular Auto Clean scans,
+  saved cadence and manual tools remain available without a duplicate launch pass.
+- Recheck current Windows restart readiness when applying follow-up updates,
+  rather than permanently blocking on an earlier read-only security snapshot.
+  Actual installer outcomes, current restart and disk safety checks remain binding.
+
 ## 0.12.56
 
 - Reuse complete successful startup app and driver results in Auto Clean for
