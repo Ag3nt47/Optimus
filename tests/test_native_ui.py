@@ -27,6 +27,8 @@ def backend(tmp_path):
 
 
 def test_native_main_keeps_exact_four_buttons_and_settings_constructs(app, backend):
+    backend.zero_breach_status = Mock()
+    backend.security_status = Mock()
     window = NativeOptimusWindow(backend, smoke_test=True)
     try:
         assert [button.text() for button in window.main_buttons] == ['1 click Optimize and debloat', 'Settings', 'Sandbox', 'Revert']
@@ -35,8 +37,24 @@ def test_native_main_keeps_exact_four_buttons_and_settings_constructs(app, backe
         window.open_settings()
         settings = window._settings_window
         names = [settings.tabs.tabText(i) for i in range(settings.tabs.count())]
-        assert settings.tabs.count() == 13
-        assert 'Registry' not in names and 'Maintenance toolkit' in names
+        assert names == [
+            'Maintenance', 'Performance', 'Browser privacy', 'Files', 'Startup and apps',
+            'Updates', 'Restore/history', 'Capabilities', 'Smart cleaning',
+            'Maintenance toolkit', 'Workers', 'File utilities', 'Recovery', 'Review matches',
+        ]
+        settings.select_page('Review matches')
+        app.processEvents()
+        review = settings.match_review_panel
+        assert settings.tabs.tabText(settings.tabs.currentIndex()) == 'Review matches'
+        assert settings.tabs.currentWidget().isAncestorOf(review)
+        assert review.open_button.isVisible() and review.open_button.isEnabled()
+        assert review.open_button.text() == 'Review matches…'
+        assert [action.text() for action in review.open_button.menu().actions()] == [
+            'All sources', 'Zero Breach indicator matches', 'Defender spyware / malware detections',
+        ]
+        assert review.dialog is None
+        backend.zero_breach_status.assert_not_called()
+        backend.security_status.assert_not_called()
         settings.tabs.setCurrentIndex(names.index('Maintenance toolkit'))
         app.processEvents()
         assert settings.tabs.currentWidget().isAncestorOf(settings.maintenance_toolkit_panel)
