@@ -577,7 +577,7 @@ class NativeSettingsWindow(DetailedSettingsWindow):
         self._build_native_updates()
         self._build_native_history()
         self._build_native_capabilities()
-        for name in ('Smart cleaning', 'Maintenance toolkit', 'Workers', 'File utilities', 'Recovery'):
+        for name in ('Smart cleaning', 'Maintenance toolkit', 'Workers', 'File utilities', 'Recovery', 'Review matches'):
             self.page(name)
         self._build_extended_tools()
         from .widgets.responsive import ResponsiveWindowScale
@@ -856,7 +856,7 @@ class NativeSettingsWindow(DetailedSettingsWindow):
         if getattr(self, '_native_shutdown', False):
             return
         self._native_shutdown = True
-        for name in ('smart_maintenance_panel', 'worker_board', 'file_utilities_panel', 'recovery_panel'):
+        for name in ('smart_maintenance_panel', 'worker_board', 'file_utilities_panel', 'recovery_panel', 'match_review_panel'):
             panel = getattr(self, name, None)
             if panel is not None:
                 panel.shutdown()

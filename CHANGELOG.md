@@ -2,6 +2,9 @@
 
 ## 0.12.57
 
+- Add Settings > Review matches for saved Zero Breach indicators and current or
+  retained Defender detections, with local evidence investigations and existing
+  individually approved security remedies. No IOC-based deletion or upload.
 - Remove the independent launch-time driver, app, virus/spyware, Zero Breach and
   tracker pass and its obsolete settings controls. Regular Auto Clean scans,
   saved cadence and manual tools remain available without a duplicate launch pass.

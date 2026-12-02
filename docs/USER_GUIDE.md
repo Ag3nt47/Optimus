@@ -175,3 +175,37 @@ Open Settings, Performance, then Process cleanup harness. Run a scan to collect 
 After a complete scan, check the exact proposed actions you want and choose Clean up selected. Review the final action list before confirming. The harness can pause eligible current-user processes or disable exact unchanged startup registrations. It does not delete executable files, uninstall applications, stop Windows/security services or act on a new process that reused an old PID. Bing Wallpaper and protected process families are excluded. Pause can make an application unresponsive and does not guarantee its memory is freed; Resume paused apps and startup History provide supported recovery. Use Installed apps for the supported Windows uninstall route after reviewing a program.
 
 Plans expire after 15 minutes and apply at most 25 selected actions. New scans and completed apply attempts require a new selection; incomplete scans cannot authorize cleanup. A journal records attempted and actual results. Export the scan for local review; do not attach private machine inventories to public GitHub issues. Codex can run the packaged application's read-only harness with --process-scan --output followed by a chosen report folder. That command does not pause, disable or uninstall anything.
+
+
+## Review matches and investigate evidence
+
+Open **Settings → Review matches → Review matches…**. The menu can show all
+sources, saved Zero Breach indicators, or Defender detections. Opening the review
+reads saved reports and current local security status; it does not start a scan
+or request remediation. Indicator matches, withdrawn references, investigation
+leads, configuration observations, active Defender detections and retained
+Defender history keep separate labels. Unavailable evidence is reported in
+**Coverage / status**, rather than treated as a clean result.
+
+For a selected row, use **Evidence**, **Copy indicator**, **Open report** or
+**Save evidence…**. Where an ordinary local file path is available, **File
+location** opens its containing folder, and **Investigate selected** reads its
+SHA-256 and Windows Authenticode/company metadata or related process/startup
+evidence. Signer status and company metadata are separate facts; neither a hash
+nor a signature is a malware verdict. IP indicators can be compared with current
+local network endpoints without contacting the address. Shared infrastructure
+and current activity do not establish spyware.
+
+**Remedies / Windows Security** requests a fresh security inventory and opens
+the existing individual approval review. Defender removal still requires the
+complete current active-ID list and resource fingerprint; changed evidence
+requires another review. No indicator match authorizes quarantine, deletion or
+startup changes. The Windows Security shortcut opens its security page; choose
+Protection history there for retained detections.
+
+Reports must be ordinary JSON files within Optimus's Zero Breach report folder,
+at most 8 MiB. The review inspects up to 2,000 reported observations, with duplicate
+rows collapsed and current Defender evidence retained. Open the original report
+for additional observations. Interactive file hashing is bounded to 512 MiB;
+changed files/reports and unavailable native inventories are reported explicitly.
+Optimus does not send report files or indicators to an online scanner.

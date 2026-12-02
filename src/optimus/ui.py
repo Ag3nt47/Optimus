@@ -223,7 +223,7 @@ class DetailedSettingsWindow(QMainWindow):
     appearanceChanged = Signal(dict)
     PAGE_NAMES = ("Dashboard", "Cleaner", "Browser privacy", "Performance", "Startup",
                   "Applications", "Protected apps", "Updates", "Drivers", "Disk analyzer", "Duplicate finder",
-                  "Debloat", "Cloud drive", "Schedules", "Smart cleaning", "Maintenance toolkit", "Workers", "File utilities", "Recovery", "Registry review", "Restore/history", "Settings")
+                  "Debloat", "Cloud drive", "Schedules", "Smart cleaning", "Maintenance toolkit", "Workers", "File utilities", "Recovery", "Review matches", "Registry review", "Restore/history", "Settings")
     DESCRIPTIONS = {
         "Dashboard": "Measured resource use and practical next steps. Review each change before applying it.",
         "Cleaner": "Preview temporary files and browser caches, then delete only the reviewed list.",
@@ -247,6 +247,7 @@ class DetailedSettingsWindow(QMainWindow):
         "Workers": "Cached status for additional tools without starting another scan or installer.",
         "File utilities": "Authenticated file encryption, verified split/join and reviewed selected-file overwrite.",
         "Recovery": "Verified driver backups, exact-device rollback and Windows restore-point controls.",
+        "Review matches": "Investigate saved indicator matches and Defender detections; review supported remedies separately.",
     }
 
     def __init__(self, backend, *, smoke_test=False):
@@ -459,12 +460,14 @@ class DetailedSettingsWindow(QMainWindow):
         from .widgets.file_utilities_panel import FileUtilitiesPanel
         from .widgets.worker_grid import WorkerBoard
         from .widgets.maintenance_toolkit_panel import MaintenanceToolkitPanel
+        from .widgets.match_review_dialog import MatchReviewPanel
         for page, attribute, factory in (
             ('Smart cleaning', 'smart_maintenance_panel', SmartMaintenancePanel),
             ('Maintenance toolkit', 'maintenance_toolkit_panel', MaintenanceToolkitPanel),
             ('Workers', 'worker_board', WorkerBoard),
             ('File utilities', 'file_utilities_panel', FileUtilitiesPanel),
-            ('Recovery', 'recovery_panel', RecoveryPanel)):
+            ('Recovery', 'recovery_panel', RecoveryPanel),
+            ('Review matches', 'match_review_panel', MatchReviewPanel)):
             panel = factory(self)
             setattr(self, attribute, panel)
             self.layouts[page].addWidget(panel)
@@ -1799,7 +1802,7 @@ class DetailedSettingsWindow(QMainWindow):
         if getattr(self, '_presentation_shutdown', False):
             return
         self._presentation_shutdown = True
-        for name in ('smart_maintenance_panel', 'maintenance_toolkit_panel', 'recovery_panel', 'file_utilities_panel', 'worker_board'):
+        for name in ('smart_maintenance_panel', 'maintenance_toolkit_panel', 'recovery_panel', 'file_utilities_panel', 'worker_board', 'match_review_panel'):
             panel = getattr(self, name, None)
             if panel is not None:
                 panel.shutdown()
