@@ -156,11 +156,13 @@ def test_followup_preserves_exact_update_rules_but_never_repeats_presence(tmp_pa
     assert twice['software_app_rules'] == narrowed['software_app_rules']
 
 
-def test_apply_followup_updates_unchanged_app_rule_without_executing_presence(tmp_path, monkeypatch):
+@pytest.mark.parametrize('restart_pending', [False, True])
+def test_apply_followup_updates_unchanged_app_rule_without_executing_presence(tmp_path, monkeypatch, restart_pending):
     rule = {'id': 'Fixture.One', 'source': 'winget', 'update_policy': 'always_update', 'presence': 'keep_installed'}
     settings = software_settings(software_update_policy='review', software_app_rules=[rule])
     source = parent(settings, software=software_report())
     service = backend(tmp_path, settings, source)
+    service.security_status.return_value['reboot_required'] = restart_pending
     presence = Mock(return_value={'items': [], 'failed_items': 0})
     monkeypatch.setattr('optimus.app_presence.run_app_presence', presence)
     result = service.apply_available_fixes(source, settings)
@@ -362,10 +364,12 @@ def test_completed_update_offers_are_not_blindly_repeated_and_missing_scope_is_m
     service.updates_scan.assert_not_called()
 
 
-def test_software_uses_fresh_helper_and_current_exclusions_without_adding_new_scope(tmp_path):
+@pytest.mark.parametrize('restart_pending', [False, True])
+def test_software_uses_fresh_helper_and_current_exclusions_without_adding_new_scope(tmp_path, restart_pending):
     settings = software_settings(software_update_ids=['Fixture.One', 'Fixture.Two'])
     source = parent(settings, software=software_report([package(), package('Fixture.Two')]))
     service = backend(tmp_path, settings, source)
+    service.security_status.return_value['reboot_required'] = restart_pending
     service.preferences.return_value = software_settings(software_update_policy='all_supported', software_update_all_approved=True,
                                                          software_update_exclude_ids=['Fixture.Two'])
     service.updates_scan.return_value['updates'] = [package(), package('Fixture.Two'), package('Fixture.Three')]
@@ -499,8 +503,8 @@ def test_initial_uncertain_or_restart_state_blocks_installers_but_allows_support
     assert not any(stage.get('action_id') == 'software_updates' for stage in result['stages'])
 
 
-@pytest.mark.parametrize('fresh_restart', [True, None])
-def test_fresh_pending_or_unknown_restart_blocks_first_installer(tmp_path, fresh_restart):
+@pytest.mark.parametrize('fresh_restart', [None, 1, 'true'])
+def test_fresh_unknown_or_malformed_restart_blocks_first_installer(tmp_path, fresh_restart):
     settings = software_settings()
     source = parent(settings, software=software_report())
     service = backend(tmp_path, settings, source)

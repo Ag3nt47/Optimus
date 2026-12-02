@@ -68,7 +68,8 @@ def test_execution_of_known_blocked_plan_applies_security_only_without_pretendin
 
 
 @pytest.mark.parametrize('channel', list(CHANNELS))
-def test_barrier_discovered_after_preview_has_durable_known_no_launch_receipt_and_unsearched_label(tmp_path, channel):
+@pytest.mark.parametrize('fresh_restart', [True, None])
+def test_fresh_restart_readiness_keeps_channel_specific_receipts_and_scan_labels(tmp_path, channel, fresh_restart):
     settings = all_update_settings()
     outcome = {'scan': {'updates': [package()]}, 'items': [], 'failed_items': 0}
     # Historical source coverage is evidence from the parent, never this run.
@@ -80,10 +81,21 @@ def test_barrier_discovered_after_preview_has_durable_known_no_launch_receipt_an
     service = backend(tmp_path, settings, source)
     shown = service.available_fixes(source, settings)
     assert [row['id'] for row in shown['actions']] == [channel]
-    service.security_status.return_value['reboot_required'] = True
+    service.security_status.return_value['reboot_required'] = fresh_restart
     result = service.apply_available_fixes(source, settings)
     stage = next(row for row in result['stages'] if row.get('action_id') == channel)
     receipt = stage['result']
+    if channel == 'software_updates' and fresh_restart is True:
+        assert stage['action_status'] == 'completed' and result['counts']['deferred'] == 0
+        service.updates_scan.assert_called_once()
+        service.update_app_unattended.assert_called_once()
+        service.windows_security_updates.assert_not_called()
+        service.driver_updates_scan.assert_not_called()
+        assert receipt['app_scan']['complete'] is True and receipt['app_scan']['offers_count'] == 1
+        assert source['stages'][0]['result']['app_scan']['offers_count'] == 777
+        saved = json.loads(Path(result['log_path']).read_text(encoding='utf-8'))
+        assert next(row['result'] for row in saved['stages'] if row.get('action_id') == channel) == receipt
+        return
     assert stage['action_status'] == 'deferred' and result['counts']['deferred'] == 1
     assert receipt['installer_started'] is False and receipt['outcomeKnown'] is True and receipt['running'] is False
     assert receipt['installation_blocked'] is True and receipt['blocked_by_prior_installer'] is False
@@ -197,23 +209,132 @@ def test_old_windows_restart_snapshot_uses_fresh_execution_readiness(tmp_path, c
     assert source == before
 
     result = service.apply_available_fixes(source, settings)
-    if current_restart is False:
+    if current_restart in (False, True):
         service.updates_scan.assert_called_once()
         service.update_app_unattended.assert_called_once()
+        assert not service.update_app_unattended.call_args.kwargs.get('compatibility_mode', False)
+    if current_restart is False:
         service.windows_security_updates.assert_called_once()
         service.driver_updates_scan.assert_called_once()
         assert result['counts']['deferred'] == 0
     else:
-        assert result['counts']['deferred'] == 3
-        for name in ('updates_scan', 'update_app_unattended',
-                     'windows_security_updates', 'driver_updates_scan'):
+        assert result['counts']['deferred'] == (2 if current_restart is True else 3)
+        for name in (('windows_security_updates', 'driver_updates_scan') if current_restart is True else
+                     ('updates_scan', 'update_app_unattended', 'windows_security_updates', 'driver_updates_scan')):
             getattr(service, name).assert_not_called()
         for row in result['stages']:
-            if row.get('action_id') in CHANNELS:
+            if row.get('action_id') in CHANNELS and row['action_status'] == 'deferred':
                 assert row['result']['installer_started'] is False
                 assert row['result']['outcomeKnown'] is True
                 assert row['result']['running'] is False
     assert source == before
+
+
+def test_known_pending_restart_still_defers_forced_compatibility_apps(tmp_path):
+    settings = all_update_settings()
+    settings['update_compatibility_mode_enabled'] = True
+    source = source_report(settings)
+    service = backend(tmp_path, settings, source)
+    service.security_status.return_value['reboot_required'] = True
+    result = service.apply_available_fixes(source, settings)
+    assert result['counts']['deferred'] == 3
+    for name in ('updates_scan', 'update_app_unattended', 'windows_security_updates', 'driver_updates_scan'):
+        getattr(service, name).assert_not_called()
+    app = next(row for row in result['stages'] if row.get('action_id') == 'software_updates')
+    assert 'forced compatibility' in app['result']['reason']
+
+
+def test_known_pending_restart_keeps_windows_app_protected_and_preferences_unchanged(tmp_path):
+    from optimus.app_removal_protection import WINDOWS_APP_FAMILY, WINDOWS_APP_NAME, WINDOWS_APP_STORE_ID
+    settings = software_settings(software_update_policy='all_supported', software_update_all_approved=True)
+    source = parent(settings, software=software_report())
+    before = copy.deepcopy(settings)
+    service = backend(tmp_path, settings, source)
+    service.security_status.return_value['reboot_required'] = True
+    service.updates_scan.return_value['updates'] = [package(), *[
+        package(identity) for identity in ('Microsoft.WindowsApp', WINDOWS_APP_FAMILY, WINDOWS_APP_NAME, WINDOWS_APP_STORE_ID)]]
+    result = service.apply_available_fixes(source, settings)
+    service.update_app_unattended.assert_called_once()
+    assert service.update_app_unattended.call_args.args == ('Fixture.One',)
+    assert not service.update_app_unattended.call_args.kwargs.get('compatibility_mode', False)
+    assert settings == before and service.preferences.return_value == before
+    assert result['installer_readiness']['reboot_required'] is True
+    assert result['counts']['completed'] == 1
+
+
+@pytest.mark.parametrize('fresh_restart', [False, True, None])
+def test_real_scan_only_wua_restart_observation_uses_fresh_channel_readiness(tmp_path, fresh_restart):
+    from optimus.security_updates import SecurityUpdates
+    from test_security_updates import scan
+    settings = all_update_settings()
+    runner = Mock(return_value=scan(reboot_required=True))
+    observation = SecurityUpdates(tmp_path / 'scan-only', runner=runner).run(settings)
+    assert observation['review_only'] is True and observation['items'] == [] and observation['failed_items'] == 0
+    runner.assert_called_once()
+    assert runner.call_args.args[0] == 'scan'
+    source = parent(settings, software=software_report(), windows=observation, drivers={'scan': {'updates': [DRIVER]}})
+    before = copy.deepcopy(source)
+    service = backend(tmp_path, settings, source)
+    service.is_admin = Mock(return_value=True)
+    service.security_status.return_value['reboot_required'] = fresh_restart
+    assert _prior_installer_barrier(service, source) == ''
+    result = service.apply_available_fixes(source, settings)
+    if fresh_restart is None:
+        service.updates_scan.assert_not_called()
+        service.update_app_unattended.assert_not_called()
+    else:
+        service.updates_scan.assert_called_once()
+        service.update_app_unattended.assert_called_once()
+    if fresh_restart is False:
+        service.windows_security_updates.assert_called_once()
+        service.driver_updates_scan.assert_called_once()
+        assert result['counts']['deferred'] == 0
+    else:
+        service.windows_security_updates.assert_not_called()
+        service.driver_updates_scan.assert_not_called()
+        assert result['counts']['deferred'] == (2 if fresh_restart is True else 3)
+    assert source == before
+
+
+@pytest.mark.parametrize('changes', [
+    {'review_only': False}, {'status': 'installing', 'current_update': DRIVER},
+    {'installer_started': True}, {'outcomeKnown': False}, {'running': True},
+    {'uncertain': True}, {'requiresReview': True}, {'failed_items': 1}, {'reboot_required': True},
+    {'items': [{'id': 'Fixture.Update', 'result': {'reboot_required': True, 'outcomeKnown': True, 'running': False}}]},
+])
+def test_scan_observation_exception_cannot_hide_real_or_unknown_prior_installer(tmp_path, changes):
+    from optimus.security_updates import SecurityUpdates
+    from test_security_updates import scan
+    settings = all_update_settings()
+    observation = SecurityUpdates(tmp_path / 'scan-only', runner=Mock(return_value=scan(reboot_required=True))).run(settings)
+    observation.update(copy.deepcopy(changes))
+    source = parent(settings, software=software_report(), windows=observation)
+    service = backend(tmp_path, settings, source)
+    service.security_status.return_value['reboot_required'] = True
+    assert _prior_installer_barrier(service, source)
+    result = service.apply_available_fixes(source, settings)
+    assert not any(stage.get('action_id') in CHANNELS for stage in result['stages'])
+    service.updates_scan.assert_not_called()
+    service.update_app_unattended.assert_not_called()
+
+
+@pytest.mark.parametrize('outcome', [
+    {'exitCode': 3010, 'restartNeeded': True, 'installer_started': True, 'outcomeKnown': True, 'running': False},
+    {'exitCode': None, 'installer_started': True, 'outcomeKnown': False, 'running': True},
+    {'exitCode': None, 'skipped': True, 'requiresReview': True, 'failure_scope': 'shared',
+     'installer_started': False, 'outcomeKnown': True, 'running': False, 'note': 'Fixture installer is busy.'},
+])
+def test_pending_windows_restart_exception_cannot_clear_actual_app_installer_barriers(tmp_path, outcome):
+    settings = all_update_settings()
+    service = backend(tmp_path, settings, source_report(settings))
+    service.security_status.return_value['reboot_required'] = True
+    service.update_app_unattended.return_value = outcome
+    result = service.apply_available_fixes(service.workflow.last_report, settings)
+    service.update_app_unattended.assert_called_once()
+    service.windows_security_updates.assert_not_called()
+    service.driver_updates_scan.assert_not_called()
+    assert result['counts']['deferred'] >= 2
+    assert result.get('stop_reason')
 
 
 def test_native_restart_snapshot_retains_existing_barrier(tmp_path):

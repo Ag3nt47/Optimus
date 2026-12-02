@@ -491,6 +491,28 @@ def _stop_reason(value, *, prior=False):
     return ''
 
 
+def _prior_security_scan(value):
+    """A verified scan-only WUA reboot observation is not an installer receipt."""
+    if (not isinstance(value, dict) or type(value.get('schema')) is not int or value['schema'] != 1
+            or not isinstance(value.get('id'), str) or not _IDENTITY.fullmatch(value['id'])
+            or value.get('review_only') is not True or value.get('items') != []
+            or type(value.get('failed_items')) is not int or value['failed_items'] != 0
+            or value.get('status') not in (None, 'completed') or 'current_update' in value
+            or any(value.get(key, default) is not default for key, default in (
+                ('installer_started', False), ('outcomeKnown', True), ('running', False),
+                ('uncertain', False), ('requiresReview', False), ('cancelled', False)))):
+        return value
+    scan = value.get('scan')
+    from .security_updates import candidates
+    if not isinstance(scan, dict) or scan.get('reboot_required') is not True or candidates(scan) is None:
+        return value
+    # Preserve every other field, including top-level/item restart, busy and
+    # uncertainty evidence. Fresh execution readiness decides the scan flag.
+    observed = dict(scan)
+    observed.pop('reboot_required')
+    return dict(value, scan=observed)
+
+
 def _prior_installer_barrier(backend, report):
     security = report.get('security_review')
     # A Windows read-only snapshot is not an installer receipt. Its restart
@@ -509,7 +531,9 @@ def _prior_installer_barrier(backend, report):
                     or any(isinstance(item, dict) and item.get('status') == 'failed'
                            for item in (value['items'] if isinstance(value.get('items'), list) else []))) and not _known_terminal_failure(value):
                 return 'The previous native package operation failed and its installer termination is unverified. Review the native package manager before retrying.'
-            reason = _stop_reason(value, prior=True)
+            evidence = (_prior_security_scan(value)
+                        if channel == 'windows_security_updates' and not _native(backend) and not failed else value)
+            reason = _stop_reason(evidence, prior=True)
             if reason:
                 return 'The completed run has an unresolved installer or restart state. Review its saved outcome before another installer.'
     return ''
@@ -730,6 +754,7 @@ class PostRunFixes:
             initial_installer_barrier = _prior_installer_barrier(self.backend, source)
             installer_barrier = initial_installer_barrier
             installer_state_checked = False
+            windows_restart_pending = False
             for index, action in enumerate(actions):
                 ledger = (worker_totals.setdefault(action['id'], WorkerResourceTotals(action['id']))
                           if action['id'] in CHANNELS else None)
@@ -770,17 +795,29 @@ class PostRunFixes:
                                 readiness = self.backend.security_status()
                                 _bounded(readiness)
                                 result['installer_readiness'] = readiness
-                                if not isinstance(readiness, dict) or readiness.get('reboot_required') is not False:
-                                    installer_barrier = 'A fresh Windows restart state is pending or unverifiable. Remaining installers were deferred.'
-                        if action['id'] in CHANNELS and installer_barrier:
+                                restart = readiness.get('reboot_required') if isinstance(readiness, dict) else None
+                                if restart is True:
+                                    windows_restart_pending = True
+                                elif restart is not False:
+                                    installer_barrier = 'A fresh Windows restart state is unverifiable. Remaining installers were deferred.'
+                        channel_barrier = installer_barrier
+                        if action['id'] in CHANNELS and not channel_barrier and windows_restart_pending:
+                            # A known WUA restart does not itself prohibit ordinary
+                            # WinGet upgrades. Keep their normal eligibility checks;
+                            # native updates and forced compatibility still wait.
+                            if action['id'] != 'software_updates':
+                                channel_barrier = 'A Windows restart is pending; Windows security and driver updates remain deferred.'
+                            elif effective.get('update_compatibility_mode_enabled') is not False:
+                                channel_barrier = 'A Windows restart is pending; forced compatibility app updates remain deferred.'
+                        if action['id'] in CHANNELS and channel_barrier:
                             stage.update(status='skipped', action_status='deferred',
-                                         result=_blocked_installer(action['id'], installer_barrier,
+                                         result=_blocked_installer(action['id'], channel_barrier,
                                              prior=bool(initial_installer_barrier)))
                             result['counts']['deferred'] += 1
-                            result['stop_reason'] = installer_barrier
+                            result['stop_reason'] = channel_barrier
                             if not any(item['id'] == 'installer_state' for item in result['manual_items']):
                                 result['manual_items'].append({'id': 'installer_state', 'title': 'Review installer and restart state',
-                                                               'reason': installer_barrier})
+                                                               'reason': channel_barrier})
                             stage['finished_at'] = time.time()
                             terminal_totals(stage)
                             journal()
