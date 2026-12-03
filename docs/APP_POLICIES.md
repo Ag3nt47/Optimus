@@ -48,6 +48,8 @@ Known package-specific failures keep their reason and advance to the next eligib
 
 A prior unresolved installer blocks conflicting cleanup and installations while independent checks continue. Follow-up previews show those channels as manual review, with the actual reason, rather than advertising an automatic attempt that must defer. A later barrier records that this follow-up did not start an installer or perform a fresh update search. No extra app launch is needed to advance past a known package-local refusal.
 
+Auto Continue distinguishes a known pending Windows reboot from unknown readiness. In 0.12.58, a known pending reboot defers Windows security updates, drivers and forced compatibility app updates while ordinary WinGet app upgrades can use the same eligibility checks as regular maintenance. A verified historical Windows security scan that started no installer supplies an observation, not a shared installer-restart barrier; fresh readiness is checked again. Exact saved scope, fresh versions, source trust, pins, holds, the system-drive installation-space floor and native installer requirements still apply. Follow-up never repeats app installation/removal presence rules. Unknown readiness, an unresolved installer, or a restart requested by an actual installer still blocks conflicting work. Optimus does not clear Windows restart flags or restart the computer.
+
 ## Security recommendation selection
 
 ![One labeled selection control per security finding](optimus-security-review.png)
