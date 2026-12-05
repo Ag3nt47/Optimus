@@ -1784,14 +1784,14 @@ class DetailedSettingsWindow(QMainWindow):
             event.accept()
 
     def _restart_as_administrator(self, checked=False):
-        owner = getattr(self, '_main_window', None)
+        owner = getattr(self, '_main_window', None) or getattr(self, 'owner', None)
         if owner is not None:
             return owner.restart_as_administrator()
         self.status.setText('Open Optimus from its main window before restarting as administrator.')
         return False
 
     def quit_application(self):
-        owner = getattr(self, '_main_window', None)
+        owner = getattr(self, '_main_window', None) or getattr(self, 'owner', None)
         if owner is not None:
             return owner.quit_application()
         if self.busy and not self._confirm('Exit Optimus', 'An operation is running. Waiting for completion is recommended. Exit the interface now?'):
@@ -6622,7 +6622,7 @@ class OptimusWindow(QMainWindow):
             self._revert_dialog.cancel()
         settings_busy = self._settings_window is not None and self._settings_window.busy
         if settings_busy:
-            for name in ('recovery_panel', 'file_utilities_panel', 'smart_maintenance_panel', 'maintenance_toolkit_panel'):
+            for name in ('recovery_panel', 'file_utilities_panel', 'smart_maintenance_panel', 'maintenance_toolkit_panel', 'speed_enhancements_panel'):
                 panel = getattr(self._settings_window, name, None)
                 event = getattr(panel, '_cancel', None)
                 if event is not None:
