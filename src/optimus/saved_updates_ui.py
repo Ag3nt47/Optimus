@@ -84,7 +84,7 @@ class SavedUpdatesController(QObject):
     def tick(self):
         if not self.started:
             return
-        if self.attempted or self.running or self._stopping():
+        if self.running or self._stopping():
             self._retry.stop()
             return
         from .widgets.update_review_dialog import continuation_running
@@ -94,6 +94,9 @@ class SavedUpdatesController(QObject):
             self._waiting_for_existing = False
             self._retry.stop()
             self._continue_once()
+            return
+        if self.attempted:
+            self._retry.stop()
             return
         try:
             configuration, approved = approved_update_scopes(self.backend)
