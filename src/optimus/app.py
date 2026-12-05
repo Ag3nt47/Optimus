@@ -568,7 +568,8 @@ def _show_gui(backend, args, elevation, instance, staged_restart, close):
                 if window._quitting or window._close_when_idle or getattr(window, '_emergency_stopping', False) is True:
                     return
                 from .self_update_ui import StartupUpdateController
-                if isinstance(window._self_update_controller, StartupUpdateController):
+                if (window._self_update_controller is not None
+                        and isinstance(window._self_update_controller, StartupUpdateController)):
                     window._self_update_controller.start()
                     return
                 window._self_update_controller = StartupUpdateController(window, backend,

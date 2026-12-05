@@ -41,7 +41,11 @@ class SavedUpdatesController(QObject):
     progress = Signal(object)
 
     def __init__(self, backend, window, *, continue_startup=None, modal_active=None):
-        super().__init__(window)
+        # Production windows are QObjects and own this controller.  A few
+        # startup tests replace the window with a plain Mock; leaving the Qt
+        # parent empty in that seam keeps the controller testable without
+        # weakening its production lifetime (app.py also retains it).
+        super().__init__(window if isinstance(window, QObject) else None)
         self.backend, self.window = backend, window
         self.continue_startup = continue_startup or window.review_launch
         self.modal_active = modal_active or (lambda: False)
