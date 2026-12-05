@@ -498,17 +498,24 @@ def _show_gui(backend, args, elevation, instance, staged_restart, close):
             controller = SetupAutomationController(backend, window, modal_active=lambda: app.activeModalWidget() is not None)
             controller.stop()  # No cadence or first-run prompt before launch review.
             window._automation_controller = controller
+            from .saved_updates_ui import SavedUpdatesController
+            saved_updates = SavedUpdatesController(backend, window,
+                continue_startup=window.review_launch,
+                modal_active=lambda: app.activeModalWidget() is not None)
+            window._saved_updates_controller = saved_updates
             timer = QTimer(window)
             timer.setInterval(30000)
             def automatic_tick():
                 if getattr(window, '_emergency_stopping', False) is True:
                     return
+                saved_updates.tick()
                 if not window.session_approved():
                     window.invalidate_session_review('Saved actions changed. Automatic maintenance is paused until reviewed.')
                     return
                 controller.tick()
             timer.timeout.connect(automatic_tick)
             app.aboutToQuit.connect(controller.stop)
+            app.aboutToQuit.connect(saved_updates.shutdown)
             app.aboutToQuit.connect(timer.stop)
             window._automation_timer = timer
 
@@ -565,7 +572,8 @@ def _show_gui(backend, args, elevation, instance, staged_restart, close):
                     window._self_update_controller.start()
                     return
                 window._self_update_controller = StartupUpdateController(window, backend,
-                    resume_id=getattr(args, 'self_update_resume', None))
+                    resume_id=getattr(args, 'self_update_resume', None),
+                    continue_startup=saved_updates.start)
                 window._self_update_controller.start()
             QTimer.singleShot(0, begin_startup_review)
 

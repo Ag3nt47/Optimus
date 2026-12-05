@@ -34,8 +34,24 @@ _CONTINUATIONS = {}
 _CONTINUATION_LOCK = threading.RLock()
 
 
-def _release_continuation(backend_key, token, worker_key=None):
+def claim_continuation(backend):
+    """Reserve one updates-only continuation for this backend in this process."""
+    backend_key, token = id(backend), object()
+    with _CONTINUATION_LOCK:
+        if backend_key in _CONTINUATIONS:
+            return None
+        _CONTINUATIONS[backend_key] = token
+    return token
+
+
+def continuation_running(backend):
+    with _CONTINUATION_LOCK:
+        return id(backend) in _CONTINUATIONS
+
+
+def release_continuation(backend, token, worker_key=None):
     # This callback must survive a review dialog being closed or replaced.
+    backend_key = id(backend)
     with _CONTINUATION_LOCK:
         if _CONTINUATIONS.get(backend_key) is token:
             _CONTINUATIONS.pop(backend_key, None)
@@ -222,9 +238,8 @@ class UpdateReviewDialog(QDialog):
             self._refresh_maintenance_state()
 
     def _maintenance_running(self):
-        with _CONTINUATION_LOCK:
-            if id(self.backend) in _CONTINUATIONS:
-                return True
+        if continuation_running(self.backend):
+            return True
         progress = self.parentWidget()
         owner = getattr(progress, 'owner', None)
         in_progress = getattr(owner, '_work_in_progress', None)
@@ -272,13 +287,10 @@ class UpdateReviewDialog(QDialog):
         if self._maintenance_running():
             self._refresh_maintenance_state()
             return
-        token = object()
-        backend_key = id(self.backend)
-        with _CONTINUATION_LOCK:
-            if backend_key in _CONTINUATIONS:
-                self._refresh_maintenance_state()
-                return
-            _CONTINUATIONS[backend_key] = token
+        token = claim_continuation(self.backend)
+        if token is None:
+            self._refresh_maintenance_state()
+            return
         self._continuation_active = True
         self._set_busy('Continuing your approved updates… This window can stay open; installers keep '
                        'their own safeguards.')
@@ -288,12 +300,12 @@ class UpdateReviewDialog(QDialog):
             _WORKERS[id(worker)] = worker
             worker.signals.result.connect(self._proceed_finished)
             worker.signals.error.connect(self._proceed_failed)
-            worker.signals.finished.connect(lambda key=id(worker), backend_key=backend_key, claim=token:
-                _release_continuation(backend_key, claim, key))
+            worker.signals.finished.connect(lambda key=id(worker), backend=self.backend, claim=token:
+                release_continuation(backend, claim, key))
             worker.signals.finished.connect(self._continuation_finished)
             QThreadPool.globalInstance().start(worker)
         except Exception as error:
-            _release_continuation(backend_key, token, id(worker) if worker is not None else None)
+            release_continuation(self.backend, token, id(worker) if worker is not None else None)
             self._continuation_active = False
             self._proceed_failed(error)
 

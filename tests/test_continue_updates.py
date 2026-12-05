@@ -12,7 +12,9 @@ from optimus.automation import RunLease
 from optimus.bridge import PowerShellBridge
 from optimus.continue_updates import continuation_exit_code, run_saved_updates
 from optimus.navigation import NavigationHub
-from optimus.parallel_updates import WINDOWS_DRIVERS, WINDOWS_SOFTWARE, pending_updates_barrier
+from optimus.parallel_updates import (
+    WINDOWS_DRIVERS, WINDOWS_DRIVER_REVIEW, WINDOWS_SOFTWARE, pending_updates_barrier,
+)
 from test_native_parallel_updates import Backend, driver_settings, enable_fixture_driver, settings
 
 
@@ -284,6 +286,28 @@ def test_review_policy_stays_read_only_even_with_available_updates(tmp_path):
     assert report['workers']['software_updates']['offers_count'] == 2
     assert not any(value.startswith('update:') for value in backend.calls)
     assert 'all_offers_installed' not in report
+
+
+def test_approved_software_installs_while_driver_scope_only_scans(tmp_path):
+    backend = service(tmp_path, settings(driver_updates_enabled=True, driver_policy='review'))
+    backend.driver_backup_automatic = Mock(side_effect=AssertionError('Review-only drivers cannot back up or install.'))
+    report = run_saved_updates(backend)
+    assert {stage['title'] for stage in report['stages']} == {WINDOWS_SOFTWARE, WINDOWS_DRIVER_REVIEW}
+    assert 'update:Fixture.One' in backend.calls and 'update:Fixture.Two' in backend.calls
+    assert backend.driver_backup_automatic.call_count == 0
+
+
+def test_approved_driver_installs_while_software_scope_only_scans(tmp_path):
+    backend = service(tmp_path, driver_settings(software_update_policy='review',
+                                                software_update_ids=[]))
+    install = Mock(return_value={'resultCode': 2, 'hresult': 0, 'aggregateResultCode': 2,
+        'aggregateHresult': 0, 'installer_started': True, 'outcomeKnown': True,
+        'running': False, 'restartNeeded': False})
+    enable_fixture_driver(backend, install)
+    report = run_saved_updates(backend)
+    assert {stage['title'] for stage in report['stages']} == {WINDOWS_SOFTWARE, WINDOWS_DRIVERS}
+    assert not any(value.startswith('update:') for value in backend.calls)
+    install.assert_called_once()
 
 
 def test_invalid_setup_does_not_implicitly_grant_update_authority(tmp_path):
