@@ -20,8 +20,11 @@ from test_native_parallel_updates import Backend, driver_settings, enable_fixtur
 
 @pytest.fixture(autouse=True)
 def fixture_services(monkeypatch):
-    monkeypatch.setattr('optimus.speed_enhancements._current_owner', lambda: 'uid:1234')
+    from optimus.speed_enhancements import _current_owner
+    owner = _current_owner()
+    monkeypatch.setattr('optimus.speed_enhancements._current_owner', lambda: owner)
     monkeypatch.setattr('optimus.runtime_priority.lower_worker_priority', lambda: lambda: None)
+    return owner
 
 
 def service(tmp_path, config=None, *, native=False):
@@ -47,13 +50,15 @@ def assert_saved(report):
     assert report['journals_deleted'] == 0
 
 
-def test_exact_first_offer_hold_skips_only_it_and_installs_next_without_rewriting_settings(tmp_path):
+def test_exact_first_offer_hold_skips_only_it_and_installs_next_without_rewriting_settings(
+    tmp_path, fixture_services,
+):
     backend = service(tmp_path)
     preferences = tmp_path / 'preferences.json'
     original = b'{"fixture settings preserved": true}\n'
     preferences.write_bytes(original)
     hold_path = tmp_path / 'update-holds.json'
-    hold = {'schema': 1, 'owner': 'uid:1234', 'holds': [
+    hold = {'schema': 1, 'owner': fixture_services, 'holds': [
         {'id': 'Fixture.One', 'available_version': '2.0', 'reason': 'Publisher installer identifies an older release.'}]}
     hold_path.write_text(json.dumps(hold), encoding='utf-8')
     hold_path.chmod(0o600)
