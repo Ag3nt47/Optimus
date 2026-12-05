@@ -266,3 +266,19 @@ exit $LASTEXITCODE
         '-ExecutionPolicy', 'Bypass', '-Command', script], capture_output=True, text=True, timeout=15,
         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     assert result.returncode == acknowledgement, result.stdout + result.stderr
+
+
+def test_safe_stop_cancels_busy_speed_enhancements(window):
+    """Task #35: a busy speed-enhancements panel is cancelled, not waited out."""
+    owner, qapp = window
+    speed, recovery = threading.Event(), threading.Event()
+    settings = Mock()
+    settings.busy = True
+    settings.speed_enhancements_panel._cancel = speed
+    settings.recovery_panel._cancel = recovery
+    owner._settings_window = settings
+    owner.request_safe_stop()
+    assert recovery.is_set(), 'safe stop did not reach the settings-panel cancel loop'
+    assert speed.is_set()
+    settings.busy = False
+    qapp.processEvents()
