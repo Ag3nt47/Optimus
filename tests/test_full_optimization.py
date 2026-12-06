@@ -167,9 +167,10 @@ def test_full_cleanup_scope_executes_every_available_temp_category_on_disposable
     service.cleanup_scan = scan
     service.cleanup_apply = cleaner.apply
     preset = full_optimization_settings()
-    settings = dict(DEFAULTS, cleanup_enabled=False, browser_cache_enabled=False,
-                    cleanup_category_ids=preset['cleanup_category_ids'], recycle_bin_empty_enabled=False,
-                    hardware_health_enabled=False, drive_space_guard_enabled=False)
+    settings = dict(DEFAULTS, **preset)
+    settings.update(cleanup_enabled=False, browser_cache_enabled=False,
+                    recycle_bin_empty_enabled=False, hardware_health_enabled=False,
+                    drive_space_guard_enabled=False)
     result = Workflow(service).run(settings, lambda _: None)
 
     assert selected_scans == [['windows-temp', 'canonical-user-temp']]
