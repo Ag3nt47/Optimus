@@ -333,6 +333,9 @@ class InitialSetupWizard(QWizard):
             finally:
                 control.blockSignals(blocked)
         self.cadence_buttons[preset['automation_mode']].setChecked(True)
+        selected_categories = set(preset.get('cleanup_category_ids', []))
+        for key, control in self.category_controls.items():
+            control.setChecked(key in selected_categories)
         for key, control in self.browser_controls.items():
             control.setChecked(key in preset['browser_cleanup_browsers'])
         names = set(preset.get('consumer_debloat_package_names', []))
