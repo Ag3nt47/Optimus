@@ -113,12 +113,20 @@ def test_selecting_full_applies_once_and_preserves_explicit_scopes(qapp, tmp_pat
     backend = FixtureBackend(tmp_path, {'browser_cleanup_browsers': ['firefox'], 'browser_keep_domains': ['example.com'],
                                        'software_update_exclude_ids': ['Fixture.Excluded'],
                                        'duplicate_roots': [r'D:\Fixture\Documents']})
+    backend.cleanup_categories = lambda: [
+        {'id': 'user-temp', 'name': 'User temp', 'available': True, 'process_names': []},
+        {'id': 'windows-temp', 'name': 'Windows temp', 'available': True, 'process_names': []},
+        {'id': 'canonical-user-temp', 'name': 'Original user temp', 'available': True, 'process_names': []},
+        {'id': 'fixture-shaders', 'name': 'Optional shader cache', 'available': True, 'process_names': []},
+    ]
     wizard = InitialSetupWizard(backend)
     try:
         assert wizard.optimization_mode.currentData() == 'custom'
         wizard.optimization_mode.setCurrentIndex(wizard.optimization_mode.findData('full'))
         selected = wizard.collect_choices()
         assert selected['optimization_mode'] == 'full' and selected['cleanup_age_days'] == 0
+        assert selected['cleanup_category_ids'] == ['windows-temp', 'canonical-user-temp']
+        assert not wizard.category_controls['fixture-shaders'].isChecked()
         assert selected['browser_cleanup_browsers'] == ['firefox']
         assert selected['browser_keep_domains'] == ['example.com']
         assert selected['software_update_exclude_ids'] == ['Fixture.Excluded']

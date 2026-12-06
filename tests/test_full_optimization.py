@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from optimus.automation import CURRENT_SETUP_VERSION, due, record_attempt
+from optimus.cleaner import Category, Cleaner
 from optimus.workflow import CONSUMER_PACKAGE_NAMES, DEFAULTS, Preferences, Workflow, full_optimization_settings, WINDOWS_REMOVAL_KEYS
 from test_workflow import mock_verification
 
@@ -137,6 +138,44 @@ def test_full_workflow_uses_zero_age_and_returns_reviews_without_taking_actions(
     service.apply_security_recommendation.assert_not_called()
     service.update_app_unattended.assert_not_called()
     assert json.loads((tmp_path / 'runs' / (result['id'] + '.json')).read_text())['process_review'] == processes
+
+
+def test_full_cleanup_scope_executes_every_available_temp_category_on_disposable_files(tmp_path, monkeypatch):
+    service, _, _ = fixture_backend(tmp_path)
+    roots = {identity: tmp_path / identity for identity in ('windows-temp', 'canonical-user-temp')}
+    targets = []
+    for identity, root in roots.items():
+        root.mkdir()
+        target = root / (identity + '.tmp')
+        target.write_bytes(('disposable-' + identity).encode())
+        targets.append(target)
+
+    cleaner = Cleaner(tmp_path / 'cleanup-data', [
+        Category(identity, identity, root, 'Disposable fixture only')
+        for identity, root in roots.items()
+    ])
+    monkeypatch.setattr(cleaner, '_running', lambda _: [])
+    monkeypatch.setattr(cleaner, '_open_files_snapshot', lambda: (set(), True))
+    monkeypatch.setattr('optimus.cleaner.current_wallpaper_paths', lambda refresh=False: set())
+    selected_scans = []
+
+    def scan(category_ids, age, **options):
+        selected_scans.append(list(category_ids))
+        return cleaner.scan(category_ids, age, **options)
+
+    service.cleanup_categories = cleaner.categories
+    service.cleanup_scan = scan
+    service.cleanup_apply = cleaner.apply
+    preset = full_optimization_settings()
+    settings = dict(DEFAULTS, cleanup_enabled=False, browser_cache_enabled=False,
+                    cleanup_category_ids=preset['cleanup_category_ids'], recycle_bin_empty_enabled=False,
+                    hardware_health_enabled=False, drive_space_guard_enabled=False)
+    result = Workflow(service).run(settings, lambda _: None)
+
+    assert selected_scans == [['windows-temp', 'canonical-user-temp']]
+    assert all(not target.exists() for target in targets)
+    stage = next(item for item in result['stages'] if item['title'] == 'Clean selected additional categories')
+    assert stage['result']['result']['deleted_count'] == 2
 
 
 def test_automatic_consumer_removal_respects_exact_list_and_scope(tmp_path):
