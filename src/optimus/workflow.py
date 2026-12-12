@@ -188,9 +188,7 @@ def full_optimization_settings(settings=None):
         value['software_update_policy'] = 'all_supported'
     elif not value.get('software_update_ids'):
         value['software_update_policy'] = 'review'
-    if sys.platform == 'win32':
-        with_driver_auto_install(value)
-    elif not (value.get('driver_changes_approved') and value.get('driver_update_agreements_accepted')
+    if not (value.get('driver_changes_approved') and value.get('driver_update_agreements_accepted')
             and (value.get('driver_approved_updates') or value.get('driver_approved_devices'))):
         value['driver_policy'] = 'review'
     # Only the concrete consumer list is selected by this preset. Other removal

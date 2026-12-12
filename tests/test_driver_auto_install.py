@@ -60,3 +60,9 @@ def test_macos_settings_are_not_changed(tmp_path, monkeypatch):
     saved = dict(copy.deepcopy(DEFAULTS), setup_version=CURRENT_SETUP_VERSION)
     (tmp_path / 'preferences.json').write_text(json.dumps(saved), encoding='utf-8')
     assert Preferences(tmp_path).load()['driver_policy'] == 'review'
+
+
+def test_full_preset_alone_never_approves_driver_installs(monkeypatch):
+    monkeypatch.setattr(workflow.sys, 'platform', 'win32')
+    settings = workflow.full_optimization_settings()
+    assert settings['driver_policy'] == 'review' and not settings['driver_changes_approved']
