@@ -12,7 +12,7 @@ leftover and large-file checks. Before running anything it re-checks every
 installed file against the verified manifest; a changed file is never run.
 
 The bottom-right corner of the Optimus window then shows **macOS support
-package 1.1.0 installed** with the result (for example *Mac checks: 2
+package 1.2.0 installed** with the result (for example *Mac checks: 2
 warnings · 3.4 GB can be cleaned*). Its menu can:
 
 - open the latest reports (`~/Library/Application Support/Optimus/macos-support/reports/latest`)
@@ -41,11 +41,11 @@ TRIM/SMART/APFS health in place of drive optimization, and DNS/network reset
 guidance. `optimus-compat.sh` reports which download and tools fit a given
 Mac, including older macOS versions.
 
-Version 1.1.0 adds Mac tools that go past the Windows feature set:
+Versions 1.1.0 and 1.2.0 add Mac tools that go past the Windows feature set:
 
 | Script | What it does | Changes files? |
 | --- | --- | --- |
-| `optimus-mac-cleanup.sh` | Deep clean: app caches, logs, Safari/Chrome/Edge/Brave/Firefox/Arc/Opera/Vivaldi, Slack/Discord/VS Code/Spotify, Xcode, simulators, npm/Yarn/pnpm/CocoaPods/Gradle/Cargo/Go/pip/Composer, Homebrew, `.ipsw` | Only with `--clean` |
+| `optimus-mac-cleanup.sh` | Deep clean: app caches and logs; browsers; Slack, Discord, Teams, Notion, Obsidian, Postman, Claude, VS Code, Cursor, Spotify, Steam; Adobe media caches; Xcode (DerivedData, caches, docs, device support), simulators, Swift PM, Carthage, CocoaPods, JetBrains, Android; npm, Yarn, pnpm, Bun, Deno, Gradle, Cargo, Go, pip, uv, Poetry, Composer; Homebrew, Conda; `.ipsw`/`.ipa`. Opt-in: old macOS installers and old Downloads disk images to the Bin, font cache, privacy lists. Reports damaged preference files | Only with `--clean` |
 | `optimus-large-files.sh` | Largest folders and files, old installers in Downloads, iOS backups, local snapshots | No |
 | `optimus-app-leftovers.sh` | Support files of apps no longer installed | Only `--trash ID` (moves to the Bin) |
 | `optimus-system-health.sh` | Memory pressure, swap, CPU hogs, heat, battery, Time Machine, Spotlight | No |

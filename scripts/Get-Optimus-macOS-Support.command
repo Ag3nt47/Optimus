@@ -20,10 +20,10 @@ umask 077
 
 # ── Reviewed pin (update together with the support repository) ─────────────
 REPOSITORY=Ag3nt47/Optimus-macOS-Support
-COMMIT=312f2ca78dbc153bac9eed3f287a9437a5ecf801
-VERSION=1.1.0
-MANIFEST_SHA256=0442500183060d52fb9bd7e9ae1d49bfe4cba5f6d192792278bcecf8940aa552
-MANIFEST_SIZE=2082
+COMMIT=5a8fb8b6e53ddada5038d2acbd988ebb8ea7dd3a
+VERSION=1.2.0
+MANIFEST_SHA256=aaac8a314cdd29e3d7588e531ba27a67da4c36233cb2f0757e39623b109eddb6
+MANIFEST_SIZE=2083
 MAX_FILE_BYTES=1048576
 MAX_FILES=128
 # ───────────────────────────────────────────────────────────────────────────

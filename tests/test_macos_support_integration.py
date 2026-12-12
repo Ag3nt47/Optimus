@@ -65,7 +65,7 @@ def _source_root(tmp_path: Path, digest: str, version='1.1.0') -> Path:
 
 def test_real_command_pins_the_package_optimus_runs() -> None:
     pin = macos_support.pinned(ROOT / macos_support.COMMAND_RELATIVE)
-    assert pin['version'] == '1.1.0'
+    assert pin['version'] == '1.2.0'
     assert len(pin['manifest_sha256']) == 64 and len(pin['commit']) == 40
     text = (ROOT / macos_support.COMMAND_RELATIVE).read_text(encoding='utf-8')
     # The verified manifest is kept only after every file has verified.

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- macOS: Optimus installs the macOS support package 1.1.0 automatically and
+- macOS: Optimus installs the macOS support package 1.2.0 automatically and
   runs its read-only Mac checks in the background after every launch. Every
   installed file is re-verified against the pinned manifest before anything
   from the package runs. The window shows "macOS support package installed"
@@ -18,6 +18,12 @@
   removed app's files to the Bin), duplicate finder and a health check
   (memory pressure, swap, CPU, heat throttling, battery, Time Machine,
   Spotlight, free space).
+- Support package 1.2.0 widens Mac deep clean: Xcode cache and documentation,
+  Swift Package Manager, Carthage, JetBrains, Android, Bun, Deno, uv, Poetry
+  and Cargo caches; Teams, Notion, Obsidian, Postman, Claude, Cursor, Steam and
+  Adobe media caches; old `.ipa` downloads; `conda clean`; opt-in moving of old
+  macOS installers and Downloads disk images to the Bin; font-cache reset; and
+  a report of damaged preference files.
 
 ## 0.12.61
 
