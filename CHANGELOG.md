@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.59
+
+- App and driver update searches now wait for an internet connection and retry
+  automatically when a search fails because the computer is offline (for
+  example right after sign-in), instead of stopping at a manual review.
+- Remove the per-worker Review button and its pop-up for app and driver updates.
+  Cards explain the outcome in plain words ("No internet; will check next run").
+- Startup self-update now checks GitHub and installs a newer release
+  automatically, then restarts, without a Yes/No prompt. macOS installs from
+  Optimus.app are supported: the verified release bundle replaces the current
+  app and reopens it. An automatic update never approves Auto Clean.
+
 ## 0.12.57
 
 - Add Settings > Review matches for saved Zero Breach indicators and current or

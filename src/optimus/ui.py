@@ -2764,10 +2764,17 @@ class WorkflowWorkerCard(QFrame):
                 percent_text = ('percentage unavailable' if item_percent is None else
                     ('~' if self._item_progress.get('estimated') is True else '') + str(int(item_percent)) + '%')
                 self.status.setText(operation + ' · ' + percent_text)
+        if getattr(self, '_update_lane', False) and not maintenance and raw_status == 'needs_review':
+            from .network_wait import looks_offline
+            reason = ' '.join(str(state.get(key) or '') for key in ('description', 'wait_reason', 'installation_block_reason'))
+            self.status.setText('No internet; will check next run' if looks_offline(reason) else
+                                'Update check incomplete; will retry next run' if state.get('scan_complete') is not True
+                                else 'Finished; some updates skipped')
         if self._finished_with_skips:
             self.status.setText('Finished with skips' + ('; scan incomplete' if state.get('scan_complete') is not True else ''))
         if state.get('approval_required') is True and state.get('worker_finished') is True:
-            self.status.setText('Checked; needs approval')
+            self.status.setText('Checked; updates not enabled in Settings' if getattr(self, '_update_lane', False)
+                                else 'Checked; needs approval')
         set_scaled_style(self.status, 'color:#e8b34b;' if self._finished_with_skips else '', self._presentation_scale)
         if installation_blocked and raw_status in ('deferred', 'needs_review', 'completed', 'completed_with_errors', 'not_run', 'failed'):
             self.status.setText('Windows restart required' if restart_recovery else
@@ -3138,10 +3145,10 @@ class OptimizationProgressWindow(QDialog):
         self.worker_cards['maintenance'].healthDetailsRequested.connect(self.show_hardware_health_details)
         self._hardware_health_dialog = None
         self._update_review_dialogs = {}
+        # App and driver updates run from saved choices without a per-run
+        # review pop-up; their cards explain the outcome in plain words.
         for identity in ('software_updates', 'driver_updates'):
-            self.worker_cards[identity].enable_review()
-            self.worker_cards[identity].reviewRequested.connect(
-                lambda identity=identity: self.show_update_review(identity))
+            self.worker_cards[identity]._update_lane = True
         self.worker_cards['security_scan'].update_state({'status': 'not_selected',
             'description': 'The virus, malware and spyware scan is disabled for this run.'})
         body_layout.addWidget(self.worker_grid, 1)

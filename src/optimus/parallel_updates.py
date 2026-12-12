@@ -1319,6 +1319,42 @@ class ParallelAppUpdates:
         if hasattr(self.mux, 'item_receipt'):
             self.mux.item_receipt(row)  # Display accounting follows the durable receipt.
 
+    def _can_retry_search(self):
+        """Only a search that never reached an installer or released maintenance may run again."""
+        prepared = getattr(self, 'prepared', None)
+        return (not self.record.get('installer_prepared') and not self.cancel_event.is_set()
+                and not (prepared is not None and prepared.is_set()))
+
+    def _search_with_network_retry(self, worker):
+        from . import network_wait
+        label = 'driver' if self.title in DRIVER_TITLES else 'application'
+
+        def waiting():
+            self.mux.background('scanning', {'description':
+                'Waiting for an internet connection before checking ' + label + ' updates.'})
+
+        # At sign-in the network is often not up yet; give it a moment first.
+        network_wait.wait_for_network(self.cancel_event, on_wait=waiting)
+        attempt = 0
+        while True:
+            try:
+                result = self.operation(worker, self.item_progress)
+            except Exception as error:
+                if (attempt < network_wait.RETRIES and network_wait.looks_offline(error)
+                        and self._can_retry_search()
+                        and network_wait.wait_for_network(self.cancel_event, on_wait=waiting)):
+                    attempt += 1
+                    self.mux.background('scanning', {'description':
+                        'Connection restored; checking ' + label + ' updates again.'})
+                    continue
+                raise
+            if (attempt < network_wait.RETRIES and network_wait.result_looks_offline(result)
+                    and self._can_retry_search()
+                    and network_wait.wait_for_network(self.cancel_event, on_wait=waiting)):
+                attempt += 1
+                continue
+            return result
+
     def _run(self):
         from .runtime_priority import lower_worker_priority
         restore_priority = lower_worker_priority()
@@ -1333,7 +1369,7 @@ class ParallelAppUpdates:
                                 if self.title in DRIVER_TITLES else 'Checking approved application updates.'})
             worker = isolated_backend(self.backend, isolate_bridge=self.isolate_bridge)
             worker._optimus_lane_cancel_event = self.cancel_event
-            self.result = self.operation(worker, self.item_progress)
+            self.result = self._search_with_network_retry(worker)
             if not isinstance(self.result, dict):
                 raise ValueError('The ' + worker_kind + ' updater returned an unknown result.')
         except BaseException as error:

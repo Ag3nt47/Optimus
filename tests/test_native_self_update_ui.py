@@ -600,3 +600,42 @@ def test_pending_startup_blocks_settings_setup_sandbox_revert_and_normal_work(tm
         window.close()
         window.deleteLater()
         app.processEvents()
+
+
+def test_startup_update_installs_automatically_without_a_prompt(owner):
+    app, window, backend, settings = owner
+    value, service = controller(owner)
+    value.start()
+    wait_for(app, lambda: window.quit_application.called)
+    service.stage.assert_called_once()
+    assert service.stage.call_args.kwargs['confirmed'] is True
+    service.prepare_handoff.assert_called_once()
+    # Nobody reviewed the cleanup scope, so the restart must not run Auto Clean.
+    assert service.prepare_handoff.call_args.kwargs['cleanup_approved'] is False
+    service.dispatch_worker.assert_called_once()
+    window.review_launch.assert_not_called()
+
+
+def test_macos_startup_update_downloads_and_restarts_automatically(owner):
+    app, window, backend, settings = owner
+    check = {'status': 'available', 'automatic_install_supported': False, 'reason': 'Windows layout only',
+             'offer': {'version': '0.12.99', 'release_id': 1}}
+    mac = Mock(return_value={'status': 'dispatched', 'started': True})
+    value, service = controller(owner, updater(check=Mock(return_value=check)), macos_updater=mac)
+    value.start()
+    wait_for(app, lambda: window.quit_application.called)
+    mac.assert_called_once()
+    assert mac.call_args.args[0] == check['offer']
+    service.stage.assert_not_called()
+    window.review_launch.assert_not_called()
+
+
+def test_failed_macos_update_continues_the_current_version(owner):
+    app, window, backend, settings = owner
+    check = {'status': 'available', 'automatic_install_supported': False,
+             'offer': {'version': '0.12.99', 'release_id': 1}}
+    mac = Mock(side_effect=OSError('offline fixture'))
+    value, service = controller(owner, updater(check=Mock(return_value=check)), macos_updater=mac)
+    value.start()
+    wait_for(app, lambda: window.review_launch.called)
+    window.quit_application.assert_not_called()

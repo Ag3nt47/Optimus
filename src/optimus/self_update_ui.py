@@ -229,12 +229,15 @@ class _Job(QRunnable):
 class StartupUpdateController(QObject):
     """One check/prompt, then update or the normal per-launch review."""
     def __init__(self, window, backend, *, resume_id=None, updater=None, continue_startup=None,
-                 ask=None, progress_factory=None, manual_notice=None):
+                 ask=None, progress_factory=None, manual_notice=None, macos_updater=None):
         super().__init__(window)
         self.window, self.backend = window, backend
         self.resume_id, self.updater = resume_id, updater
         self.continue_startup = continue_startup or window.review_launch
-        self.ask = ask or ask_startup_update
+        # Updates install automatically on startup. A prompt is used only when
+        # a caller (tests, or a future explicit setting) supplies one.
+        self.ask = ask
+        self.macos_updater = macos_updater
         self.manual_notice = manual_notice or show_manual_update_notice
         self.progress_factory = progress_factory or SelfUpdateProgressWindow
         self.pool = QThreadPool(self)
@@ -355,8 +358,14 @@ class StartupUpdateController(QObject):
             self._fallback('Optimus update check cancelled.')
             return
         if (isinstance(result, dict) and result.get('status') == 'available'
+                and isinstance(result.get('offer'), dict) and result.get('automatic_install_supported') is not True
+                and self._macos_supported()):
+            self._start_macos_update(result['offer'])
+            return
+        if (isinstance(result, dict) and result.get('status') == 'available'
                 and isinstance(result.get('offer'), dict) and result.get('automatic_install_supported') is not True):
-            self.manual_notice(self.window, result)
+            if self.ask is not None:
+                self.manual_notice(self.window, result)
             self._fallback('Automatic Optimus update is unavailable on this platform; continuing the current version.')
             return
         if (not isinstance(result, dict) or result.get('status') != 'available'
@@ -365,7 +374,8 @@ class StartupUpdateController(QObject):
                            if isinstance(result, dict) else 'The update check was unavailable; continuing normal launch review.')
             return
         self._snapshot = copy.deepcopy(self.window._settings())
-        choice = self.ask(self.window, result['offer'], self._snapshot)
+        automatic = self.ask is None
+        choice = 'yes_update' if automatic else self.ask(self.window, result['offer'], self._snapshot)
         if self._stopping():
             return
         if choice == 'adjust_settings':
@@ -380,12 +390,66 @@ class StartupUpdateController(QObject):
             self._fallback('Continuing the current Optimus version.')
             return
         self._accepted_update = True
-        self._cleanup_approved = (self._snapshot.get('setup_version', 0) >= CURRENT_SETUP_VERSION
+        # Nobody reviewed the saved cleanup scope on an automatic update, so
+        # the restarted version continues its normal launch flow instead.
+        self._cleanup_approved = (not automatic and self._snapshot.get('setup_version', 0) >= CURRENT_SETUP_VERSION
             and scope_fingerprint(self.window._settings()) == scope_fingerprint(self._snapshot))
         self._progress = self.progress_factory(self.window, self.cancel)
         self._progress.show()
         self._submit('stage', lambda progress: self._service().stage(result['offer'], confirmed=True,
             cancel_event=self.cancel, progress_callback=progress), self._staged)
+
+    def _macos_supported(self):
+        if self.macos_updater is not None:
+            return True
+        from .macos_self_update import supported
+        try:
+            return supported()
+        except Exception:
+            return False
+
+    def _start_macos_update(self, offer):
+        if not self._prepare_exit():
+            self._fallback('An Optimus update is ready; it installs on the next start.')
+            return
+        self._accepted_update = self._macos_update = True
+        self._progress = self.progress_factory(self.window, self.cancel)
+        self._progress.show()
+        self._progress_event({'phase': 'Download', 'description':
+            'Downloading Optimus ' + str(offer.get('version', '')) + ' from GitHub.'})
+        if self.macos_updater is not None:
+            action = lambda progress: self.macos_updater(offer, cancel_event=self.cancel, progress_callback=progress)
+        else:
+            from .macos_self_update import stage_and_dispatch
+            action = lambda progress: stage_and_dispatch(self._service(), offer, cancel_event=self.cancel,
+                                                         progress_callback=progress)
+        self._submit('stage', action, self._macos_dispatched)
+
+    def _macos_dispatched(self, result):
+        if self._stopping() or self.cancel.is_set():
+            self._fallback('Optimus update cancelled. The current version is still open.')
+            return
+        if not (isinstance(result, dict) and result.get('status') == 'dispatched' and result.get('started') is True):
+            if self._progress is not None:
+                self._progress.settled('Update not applied; continuing the current version.')
+                self._progress.close()
+                self._progress = None
+            self._accepted_update = False
+            self._fallback('The Optimus update could not be prepared; continuing the current version.')
+            return
+        if self._progress is not None:
+            self._progress.settled('The verified update is ready. Optimus will restart with the new version.', staged=True)
+            self._progress.stage.setText('Restarting Optimus automatically')
+            self._progress.cancel_button.setText('Restarting Optimus…')
+            self._progress.cancel_button.setEnabled(False)
+        self.pending = False
+        self._handoff_committed = True
+        self.window._startup_update_pending = False
+        if not self.window.quit_application():
+            # The helper gives up after a few minutes if Optimus stays open.
+            self._handoff_committed = False
+            self._accepted_update = False
+            self._fallback('Restart was cancelled; the update installs on the next start.')
 
     def _staged(self, result):
         if (isinstance(result, dict) and result.get('status') == 'staged'
@@ -582,6 +646,13 @@ class StartupUpdateController(QObject):
             self._revocation_pending = False
             self.window.status.setText('The update restart approval could not be revoked. Maintenance and automatic exit remain paused for review.')
             return
+        if getattr(self, '_macos_update', False) and phase == 'stage':
+            # A failed Mac download leaves the current version fully usable.
+            if self._progress is not None:
+                self._progress.settled('Update not applied; continuing the current version.')
+                self._progress.close()
+                self._progress = None
+            self._accepted_update = False
         self._fallback('Optimus update ' + phase + ' was unavailable. ' + str(error)[:400])
 
     def request_safe_stop(self):

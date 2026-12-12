@@ -112,7 +112,7 @@ def test_completed_discovery_cards_show_zero_offers_and_failed_searches_stay_unk
     progress.update_progress({'stage': 'Continue maintenance', 'percentage': 41,
         'jobs': [{'id': identity, 'status': 'needs_review', 'description': 'Fixture catalog search failed; availability unknown.',
                   'current': 0, 'total': 0, 'scan_label': 'Availability not confirmed', 'elapsed_seconds': 46}]})
-    assert card.status.text() == 'Needs review'
+    assert card.status.text() == 'Update check incomplete; will retry next run'
     assert card.progress.format() == 'Availability not confirmed'
     assert 'failed' in card.details.text()
 
@@ -323,3 +323,12 @@ def test_unfinished_progress_is_never_retired_to_start_another_worker(app, tmp_p
         window.close()
         window.deleteLater()
         app.processEvents()
+
+
+def test_update_cards_have_no_review_button_and_explain_offline(progress):
+    for identity in ('software_updates', 'driver_updates'):
+        card = progress.worker_cards[identity]
+        card.update_state({'status': 'needs_review', 'scan_complete': False,
+            'description': 'mas could not read package metadata: The Internet connection appears to be offline.'})
+        assert card.status.text() == 'No internet; will check next run'
+        assert card.review_button.isHidden()
