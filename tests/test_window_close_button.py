@@ -65,7 +65,8 @@ def test_no_prompt_once_quitting(window, monkeypatch):
 def test_force_quit_arms_watchdog_and_quits(window, qapp, monkeypatch):
     exits, quits = [], []
     monkeypatch.setattr(ui.os, '_exit', lambda code: exits.append(code))
-    monkeypatch.setattr(type(qapp), 'quit', staticmethod(lambda: quits.append(True)))
+    fake_app = SimpleNamespace(quit=lambda: quits.append(True))
+    monkeypatch.setattr(ui, 'QApplication', SimpleNamespace(instance=lambda: fake_app))
     assert window.force_quit(grace_seconds=0.05) is True
     assert window._quitting and window._cancel.is_set()
     assert quits == [True]
