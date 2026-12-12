@@ -2,6 +2,11 @@
 
 ## 0.12.62
 
+- The main window has an X close button next to STOP, and the tray's Quit
+  Optimus uses it too. It closes Optimus normally; when an update check, setup
+  question or running task keeps Optimus open, it offers a confirmed Force
+  quit. Closing the window or pressing Cmd+Q a second time while Optimus
+  refuses to exit offers the same choice, so Optimus can always be closed.
 - macOS: Optimus installs the macOS support package 1.2.0 automatically and
   runs its read-only Mac checks in the background after every launch. Every
   installed file is re-verified against the pinned manifest before anything

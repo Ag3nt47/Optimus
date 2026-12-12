@@ -4763,6 +4763,8 @@ class OptimusWindow(QMainWindow):
         self._quitting = False
         self._emergency_stopping = False
         self._close_when_idle = False
+        self._close_refused_at = None
+        self._force_quit_prompt_open = False
         self._settings_window = None
         self._sandbox_window = None
         self._revert_dialog = None
@@ -4872,6 +4874,9 @@ class OptimusWindow(QMainWindow):
         from .widgets.emergency_stop import EmergencyStopButton
         self.stop_button = EmergencyStopButton(self, self)
         top_controls.addWidget(self.stop_button)
+        from .widgets.close_button import WindowCloseButton
+        self.close_button = WindowCloseButton(self, self)
+        top_controls.addWidget(self.close_button)
         landing_layout.addLayout(top_controls)
         landing_layout.addWidget(self.landing_scroll, 1)
         self.macos_support_notice = None
@@ -6435,7 +6440,7 @@ class OptimusWindow(QMainWindow):
         restart_action = QAction('Restart Optimus', self)
         restart_action.triggered.connect(self.restart_optimus)
         quit_action = QAction('Quit Optimus', self)
-        quit_action.triggered.connect(self.quit_application)
+        quit_action.triggered.connect(self.request_window_close)
         menu.addAction(show)
         menu.addAction(restart_action)
         menu.addAction(quit_action)
@@ -6482,14 +6487,99 @@ class OptimusWindow(QMainWindow):
         self._cancel_optimization_restart()
         if self._quitting or self.smoke_test:
             event.accept()
-        elif self.busy:
+            return
+        now = time.monotonic()
+        repeated = self._close_refused_at is not None and now - self._close_refused_at < 60
+        was_busy = self.busy
+        if was_busy:
             self.request_safe_stop()
-            event.ignore()
+            closed = False
         else:
-            if self.quit_application():
-                event.accept()
-            else:
-                event.ignore()
+            closed = self.quit_application()
+        if closed or self._quitting:
+            event.accept()
+            return
+        event.ignore()
+        self._close_refused_at = now
+        # A close guard (update check, setup questions, active work) refused.
+        # The window close control or Cmd+Q must never be a dead end: offer a
+        # confirmed force quit when the guard is not a first safe-stop request.
+        if repeated or not was_busy:
+            QTimer.singleShot(400, self._prompt_force_quit_if_still_open)
+
+    def request_window_close(self, checked=False):
+        """The X button and tray Quit: close normally, else offer a force quit."""
+        if self._quitting:
+            return True
+        self._cancel_optimization_restart()
+        if self.smoke_test:
+            self.close()
+            return True
+        if self.busy:
+            self.request_safe_stop()
+        elif self.quit_application():
+            return True
+        if self._quitting:
+            return True
+        self._close_refused_at = time.monotonic()
+        # Let a just-queued safe exit finish first; prompt only if still open.
+        QTimer.singleShot(400, self._prompt_force_quit_if_still_open)
+        return False
+
+    def _prompt_force_quit_if_still_open(self):
+        if self._quitting or self.smoke_test:
+            return False
+        return self.offer_force_quit()
+
+    def offer_force_quit(self):
+        if self._quitting or self._force_quit_prompt_open:
+            return False
+        self._force_quit_prompt_open = True
+        try:
+            reason = self.status.text().strip()
+            accepted = ask_yes_no(self, 'Force quit Optimus?',
+                'Optimus has not closed yet.' + (' ' + reason if reason else '')
+                + '\n\nForce quit now? Optimus cancels its own work where it can and exits. '
+                'A system or vendor installer that is already running may be left unfinished.',
+                yes_label='Force quit', no_label='Keep waiting')
+        finally:
+            self._force_quit_prompt_open = False
+        if accepted and not self._quitting:
+            self.force_quit()
+        return accepted
+
+    def force_quit(self, grace_seconds=4.0):
+        """Exit even when a close guard or a stuck worker would keep Optimus open.
+
+        Normal shutdown still runs first. A daemon watchdog ends the process if
+        it has not exited within the grace period (for example, when a worker
+        never returns and shutdown would wait on it forever).
+        """
+        self._quitting = True
+        self._close_when_idle = True
+        self._cancel.set()
+        watchdog = threading.Timer(grace_seconds, os._exit, args=(0,))
+        watchdog.daemon = True
+        watchdog.start()
+        self._force_quit_watchdog = watchdog
+        for name in ('_automation_controller', '_automation_timer'):
+            item = getattr(self, name, None)
+            if item is not None:
+                try:
+                    item.stop()
+                except Exception:
+                    pass
+        try:
+            from .emergency_stop import controller_for
+            controller_for(self.backend).request_stop()
+        except Exception:
+            pass
+        try:
+            self.tray.hide()
+        except Exception:
+            pass
+        QApplication.instance().quit()
+        return True
 
     def quit_application(self):
         self._cancel_optimization_restart()

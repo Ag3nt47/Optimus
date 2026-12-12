@@ -117,7 +117,11 @@ def test_primary_window_has_four_menu_actions_and_fullscreen_stop_controls(qapp,
         stop = value.stop_button
         assert stop.text() == 'STOP' and stop not in value.main_buttons
         assert 'exit' in stop.accessibleName().lower()
-        assert set(value.findChildren(QPushButton)) == set(value.main_buttons) | {fullscreen, stop}
+        close = value.close_button
+        assert close not in value.main_buttons and close.isEnabled()
+        assert close.accessibleName() == 'Close Optimus'
+        assert not value.landing_scroll.isAncestorOf(close)
+        assert set(value.findChildren(QPushButton)) == set(value.main_buttons) | {fullscreen, stop, close}
         assert not value.landing_scroll.isAncestorOf(stop)
         assert not value.landing_scroll.isAncestorOf(fullscreen)
         value.show()
