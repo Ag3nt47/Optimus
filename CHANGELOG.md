@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- macOS: Optimus installs the macOS support package 1.1.0 automatically and
+  runs its read-only Mac checks in the background after every launch. Every
+  installed file is re-verified against the pinned manifest before anything
+  from the package runs. The window shows "macOS support package installed"
+  with the latest result in its bottom-right corner, and Optimus posts one
+  notification when the checks finish. Turn automatic checks off from that
+  notice's menu.
+- The notice's menu adds Mac deep clean (a CCleaner-style sweep of app,
+  browser, chat-app and developer caches, old logs, Xcode build data, Homebrew
+  and saved iPhone/iPad updates, after showing what it will remove), opens the
+  latest reports, re-runs the checks, and turns on weekly checks while Optimus
+  is closed.
+- Support package 1.1.0 adds a space finder, app-leftover finder (moves a
+  removed app's files to the Bin), duplicate finder and a health check
+  (memory pressure, swap, CPU, heat throttling, battery, Time Machine,
+  Spotlight, free space).
+
 ## 0.12.61
 
 - Driver updates install automatically on Windows: a new "Install all driver

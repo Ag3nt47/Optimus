@@ -20,10 +20,10 @@ umask 077
 
 # ── Reviewed pin (update together with the support repository) ─────────────
 REPOSITORY=Ag3nt47/Optimus-macOS-Support
-COMMIT=98f7ec5bf114c8691a764e6fa80d17e6ff011fd3
-VERSION=1.0.0
-MANIFEST_SHA256=17463a800d2b537de59ff22c2514a2be8bb1d1fd6714ba8e1fa36910b6888c50
-MANIFEST_SIZE=1452
+COMMIT=312f2ca78dbc153bac9eed3f287a9437a5ecf801
+VERSION=1.1.0
+MANIFEST_SHA256=0442500183060d52fb9bd7e9ae1d49bfe4cba5f6d192792278bcecf8940aa552
+MANIFEST_SIZE=2082
 MAX_FILE_BYTES=1048576
 MAX_FILES=128
 # ───────────────────────────────────────────────────────────────────────────
@@ -81,7 +81,9 @@ fi
 if [ "$MODE" = uninstall ]; then
     if [ -L "$SUPPORT" ]; then fail 'refusing a symbolic-link support folder.'; fi
     if [ -d "$SUPPORT" ]; then
-        rm -rf -- "$SUPPORT/packs" "$SUPPORT/current" "$SUPPORT/installed.txt"
+        rm -rf -- "$SUPPORT/packs" "$SUPPORT/current" "$SUPPORT/installed.txt" "$SUPPORT/manifest.txt" "$SUPPORT/reports"
+        launchctl bootout "gui/$(id -u)" "$HOME/Library/LaunchAgents/io.github.ag3nt47.optimus.macos-support.plist" >/dev/null 2>&1 || true
+        rm -f -- "$HOME/Library/LaunchAgents/io.github.ag3nt47.optimus.macos-support.plist"
         rmdir "$SUPPORT" 2>/dev/null || true
         printf 'The Optimus macOS support package was removed.\n'
     else
@@ -97,7 +99,7 @@ fi
 
 QUESTION="Download the optional Optimus macOS support package (version $VERSION) from GitHub?
 
-It adds Mac versions of the Windows-only Optimus scripts (safe stop, performance report, update continuation, drive-space check) and Mac reviews for built-in protection, startup items, storage health and network reset, plus notes for older macOS.
+It adds Mac versions of the Windows-only Optimus scripts (safe stop, performance report, update continuation, drive-space check), Mac reviews for built-in protection, startup items, storage health and network reset, and Mac tools: deep clean (caches, logs, browser and developer data), space finder, app-leftover finder, duplicate finder and a health check. Optimus runs the read-only checks after each launch; cleaning happens only when you ask.
 
 Every file is checked against a pinned SHA-256 before it is installed. Nothing asks for administrator rights."
 
@@ -186,6 +188,10 @@ mv -f -h "$SUPPORT/.current-new" "$SUPPORT/current" 2>/dev/null || {
 for old in "$SUPPORT/packs"/*; do
     [ "$old" = "$TARGET" ] || rm -rf -- "$old"
 done
+# Optimus re-checks every installed file against this verified manifest
+# before it runs anything from the package.
+cp -- "$WORK/manifest" "$SUPPORT/manifest.txt"
+chmod 600 "$SUPPORT/manifest.txt"
 printf 'repository=%s\ncommit=%s\nversion=%s\nmanifest_sha256=%s\ninstalled_at=%s\n' \
     "$REPOSITORY" "$COMMIT" "$VERSION" "$MANIFEST_SHA256" "$(date +%s)" > "$SUPPORT/installed.txt"
 

@@ -494,6 +494,10 @@ def _show_gui(backend, args, elevation, instance, staged_restart, close):
         window.show()
         if not read_only_gui:
             window.tray.show()
+            if sys.platform == 'darwin':
+                # Install/update the pinned macOS support package and run its
+                # read-only Mac checks in the background after launch.
+                window.start_macos_support()
             from .gui_startup import SetupAutomationController
             controller = SetupAutomationController(backend, window, modal_active=lambda: app.activeModalWidget() is not None)
             controller.stop()  # No cadence or first-run prompt before launch review.

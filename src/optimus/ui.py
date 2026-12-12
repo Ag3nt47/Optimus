@@ -4874,6 +4874,16 @@ class OptimusWindow(QMainWindow):
         top_controls.addWidget(self.stop_button)
         landing_layout.addLayout(top_controls)
         landing_layout.addWidget(self.landing_scroll, 1)
+        self.macos_support_notice = None
+        if sys.platform == 'darwin':
+            # Bottom-right: "macOS support package installed" and the latest
+            # Mac check result. Filled in by start_macos_support().
+            from .widgets.macos_support_notice import MacSupportNotice
+            self.macos_support_notice = MacSupportNotice(self, landing)
+            bottom_controls = QHBoxLayout()
+            bottom_controls.addStretch()
+            bottom_controls.addWidget(self.macos_support_notice, 0, Qt.AlignRight | Qt.AlignBottom)
+            landing_layout.addLayout(bottom_controls)
         self.setCentralWidget(landing)
         self._window_reveal = install_global_window_reveal(self, config=self.config)
         self._build_tray()
@@ -6433,6 +6443,13 @@ class OptimusWindow(QMainWindow):
         self.tray.activated.connect(lambda reason: self._restore_window() if reason == QSystemTrayIcon.Trigger else None)
         if not self.smoke_test and not self._defer_activation:
             self.tray.show()
+
+    def start_macos_support(self, delay_ms=4000):
+        """On a Mac: install or update the support package, then run its checks."""
+        notice = getattr(self, 'macos_support_notice', None)
+        if notice is None or self.smoke_test:
+            return False
+        return notice.start(install=True, delay_ms=delay_ms)
 
     def changeEvent(self, event):
         super().changeEvent(event)

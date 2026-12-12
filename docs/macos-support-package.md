@@ -1,9 +1,27 @@
 # Optional macOS support package
 
-`scripts/Get-Optimus-macOS-Support.command` offers an optional package from
+`scripts/Get-Optimus-macOS-Support.command` installs a package from
 [Ag3nt47/Optimus-macOS-Support](https://github.com/Ag3nt47/Optimus-macOS-Support).
-Open it in Finder (or run it with `sh`). It asks first; choosing **Not now**
-downloads nothing, and Optimus works the same without the package.
+
+## Automatic install and checks
+
+When Optimus starts on a Mac it installs the pinned package (or updates it when
+this Optimus pins a newer one) and runs `optimus-autorun.sh` in the background:
+the read-only security, health, storage, startup, space, cleanup-scan,
+leftover and large-file checks. Before running anything it re-checks every
+installed file against the verified manifest; a changed file is never run.
+
+The bottom-right corner of the Optimus window then shows **macOS support
+package 1.1.0 installed** with the result (for example *Mac checks: 2
+warnings · 3.4 GB can be cleaned*). Its menu can:
+
+- open the latest reports (`~/Library/Application Support/Optimus/macos-support/reports/latest`)
+- run the Mac checks again
+- run **Mac deep clean** after showing exactly what it will remove
+- turn automatic checks at startup off or on
+- run the checks weekly while Optimus is closed (a per-user LaunchAgent)
+
+Opening the command yourself in Finder still asks before downloading.
 
 ## What it adds
 
@@ -23,6 +41,17 @@ TRIM/SMART/APFS health in place of drive optimization, and DNS/network reset
 guidance. `optimus-compat.sh` reports which download and tools fit a given
 Mac, including older macOS versions.
 
+Version 1.1.0 adds Mac tools that go past the Windows feature set:
+
+| Script | What it does | Changes files? |
+| --- | --- | --- |
+| `optimus-mac-cleanup.sh` | Deep clean: app caches, logs, Safari/Chrome/Edge/Brave/Firefox/Arc/Opera/Vivaldi, Slack/Discord/VS Code/Spotify, Xcode, simulators, npm/Yarn/pnpm/CocoaPods/Gradle/Cargo/Go/pip/Composer, Homebrew, `.ipsw` | Only with `--clean` |
+| `optimus-large-files.sh` | Largest folders and files, old installers in Downloads, iOS backups, local snapshots | No |
+| `optimus-app-leftovers.sh` | Support files of apps no longer installed | Only `--trash ID` (moves to the Bin) |
+| `optimus-system-health.sh` | Memory pressure, swap, CPU hogs, heat, battery, Time Machine, Spotlight | No |
+| `optimus-duplicates.sh` | Identical files by SHA-256 | No |
+| `optimus-autorun.sh` | Runs the checks, keeps ten reports, writes `summary.json` | No (unless `--clean`) |
+
 ## How it is verified
 
 The command pins one commit of the support repository and the SHA-256 and size
@@ -34,7 +63,9 @@ works with the prebuilt app and on older macOS, and never asks for
 administrator rights.
 
 Files are installed in
-`~/Library/Application Support/Optimus/macos-support/current/`.
+`~/Library/Application Support/Optimus/macos-support/current/`, with the
+verified manifest beside them as `manifest.txt`. `--uninstall` also removes the
+reports and the weekly schedule.
 
 ```sh
 sh scripts/Get-Optimus-macOS-Support.command --status

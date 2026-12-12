@@ -42,6 +42,7 @@ Select or copy the current readings, and refresh them while maintenance continue
 - **Processes/startup:** Inspect CPU/RAM/I/O and ownership; control eligible priorities, affinity, pause/resume, startup entries and Windows services.
 - **Storage:** Find large files, track folder growth, verify SHA256 duplicates and optimize eligible Windows SSDs/HDDs.
 - **Hardware health:** Automatically check battery capacity, drive condition and available temperature, error and SSD endurance readings. Select/copy the report, refresh it while maintenance runs, and compare local per-device baseline graphs. [Readings, sources and limits](docs/hardware-health.md)
+- **macOS support package:** Installed and verified automatically on a Mac; read-only Mac checks run after each launch and the window's bottom-right notice shows the result. Adds Mac deep clean (app, browser, chat-app and developer caches, Xcode, Homebrew), app-leftover, space and duplicate finders, and a memory/battery/heat/Time Machine health check. [macOS support package](docs/macos-support-package.md)
 - **Cloud:** Review personal OneDrive duplicates on Windows with your own connected account and approved folders.
 - **Automation:** Schedule maintenance while open; add Smart Cleaning, browser-exit, low-space, workload and retention options.
 - **Recovery:** Inspect verified outcomes, supported undo, browser backups, driver rollback and Windows restore-point tools.
