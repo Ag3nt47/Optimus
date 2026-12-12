@@ -116,7 +116,7 @@ def test_approval_caption_does_not_imply_a_driver_install_or_block(progress):
         'presentation_status': 'finished_with_skips', 'continuation_blocked': False,
         'scan_complete': True, 'scan_label': '0 approved matches / 1 found',
         'description': 'No driver offers match the saved approvals.'})
-    assert card.status.text() == 'Checked; needs approval'
+    assert card.status.text() == 'Checked; updates not enabled in Settings'
     assert card.progress.format() == '0 approved matches / 1 found'
     assert 'No driver offers match' in card.details.text()
 

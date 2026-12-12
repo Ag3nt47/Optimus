@@ -155,7 +155,7 @@ def launch_warning(settings):
                            'Per-app actions require saved package agreements, fresh identity/source checks and protected-app/installer checks. Saved update exclusions and pins still win over Always update; removal protections override uninstall rules. '
                            'Install/uninstall rules currently run only on Windows with WinGet; other platforms report unsupported actions.')
     if settings.get('driver_updates_enabled') is True:
-        if (settings.get('driver_policy') in ('install_approved', 'install_matching')
+        if (settings.get('driver_policy') in ('install_approved', 'install_matching', 'install_all')
                 and settings.get('driver_changes_approved') is True and settings.get('driver_update_agreements_accepted') is True):
             actions.append('Install applicable Windows driver updates within saved exact update/device approvals, after backup and native safety checks. A needed restart is reported.')
         else:

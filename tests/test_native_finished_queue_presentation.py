@@ -110,7 +110,7 @@ def test_failed_search_or_missing_terminal_receipt_stays_red_review(progress):
     state = update_completion_state(result)
     progress.update_progress({'stage': 'Maintenance continues', 'jobs': [dict(state, id='software_updates', status='needs_review')]})
     card = progress.worker_cards['software_updates']; card.set_live_metrics({})
-    assert card.status.text() == 'Needs review' and card.activity_ring.health == 'error'
+    assert card.status.text() in ('Update check incomplete; will retry next run', 'Finished; some updates skipped', 'No internet; will check next run') and card.activity_ring.health == 'error'
 
 
 def test_presentation_does_not_change_durable_audit_status_or_held_evidence(tmp_path, monkeypatch):

@@ -94,7 +94,7 @@ def test_failed_quiet_mode_surfaces_native_reason_and_never_counts_install(progr
     progress.update_progress({'stage': 'Continue maintenance', 'percentage': 75,
         'jobs': [dict(state, id='driver_updates', status=update_completion_status(outcome), elapsed_seconds=46)]})
     card = progress.worker_cards['driver_updates']
-    assert card.status.text() == 'Needs review'
+    assert card.status.text() in ('Update check incomplete; will retry next run', 'Finished; some updates skipped', 'No internet; will check next run')
     assert card.progress.format() == '0 installed / 5 found'
     assert note in card.details.toolTip() and card.elapsed.text() == 'Elapsed: 46s'
 

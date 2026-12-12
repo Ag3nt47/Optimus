@@ -193,7 +193,8 @@ def _authorized(settings, channel):
                    'windows_security_updates_install_approved', 'windows_security_update_agreements_accepted'))
     return (settings.get('driver_updates_enabled') is True and settings.get('driver_changes_approved') is True
             and settings.get('driver_update_agreements_accepted') is True
-            and (settings.get('driver_policy') == 'install_approved' and bool(settings.get('driver_approved_updates'))
+            and (settings.get('driver_policy') == 'install_all'
+                 or settings.get('driver_policy') == 'install_approved' and bool(settings.get('driver_approved_updates'))
                  or settings.get('driver_policy') == 'install_matching' and bool(settings.get('driver_approved_devices'))))
 
 
@@ -288,6 +289,8 @@ def _narrow_settings(backend, approved, current):
     policy = current.get('driver_policy')
     if policy != approved.get('driver_policy') or policy == 'review':
         effective['driver_policy'] = 'review'
+    elif policy == 'install_all':
+        pass
     else:
         key = 'driver_approved_updates' if policy == 'install_approved' else 'driver_approved_devices'
         effective[key] = [item for item in current[key] if item in approved[key]]

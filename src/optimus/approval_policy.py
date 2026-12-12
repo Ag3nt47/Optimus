@@ -26,8 +26,8 @@ def validate_approvals(settings):
             raise ValueError('Choose review, keep oldest, or keep newest for duplicate recycling.')
     if settings['startup_policy'] not in ('review', 'disable_selected'):
         raise ValueError('Choose review or disable selected startup entries.')
-    if settings['driver_policy'] not in ('review', 'install_approved', 'install_matching'):
-        raise ValueError('Choose review, selected driver updates, or approved device rules.')
+    if settings['driver_policy'] not in ('review', 'install_approved', 'install_matching', 'install_all'):
+        raise ValueError('Choose review, all offered driver updates, selected driver updates, or approved device rules.')
     for prefix in ('duplicate', 'cloud'):
         maximum, age = settings[prefix + '_max_recycle'], settings[prefix + '_min_age_days']
         if type(maximum) is not int or not 1 <= maximum <= 500:
@@ -65,6 +65,6 @@ def validate_approvals(settings):
         if settings['driver_update_agreements_accepted'] is not True:
             raise ValueError('Approve the driver update agreements before automatic installation.')
         key = 'driver_approved_updates' if settings['driver_policy'] == 'install_approved' else 'driver_approved_devices'
-        if not settings[key]:
+        if settings['driver_policy'] != 'install_all' and not settings[key]:
             raise ValueError('Select exact driver updates or complete device/provider rules.')
     return settings

@@ -95,6 +95,7 @@ DEFAULTS = {
     'update_payload_cleanup_enabled': True,
     'cleanup_category_ids': [],
     'macos_cleanup_locations_added': False,
+    'driver_auto_install_added': False,
     'codex_archives_cleanup_enabled': False, 'codex_archives_retention_days': 7,
     'angerona_logs_cleanup_enabled': False, 'angerona_logs_retention_days': 7,
     'failed_downloads_cleanup_enabled': False, 'failed_downloads_retention_days': 7,
@@ -187,7 +188,9 @@ def full_optimization_settings(settings=None):
         value['software_update_policy'] = 'all_supported'
     elif not value.get('software_update_ids'):
         value['software_update_policy'] = 'review'
-    if not (value.get('driver_changes_approved') and value.get('driver_update_agreements_accepted')
+    if sys.platform == 'win32':
+        with_driver_auto_install(value)
+    elif not (value.get('driver_changes_approved') and value.get('driver_update_agreements_accepted')
             and (value.get('driver_approved_updates') or value.get('driver_approved_devices'))):
         value['driver_policy'] = 'review'
     # Only the concrete consumer list is selected by this preset. Other removal
@@ -207,6 +210,16 @@ def with_macos_cleanup_locations(value):
     value['cleanup_category_ids'] = list(dict.fromkeys(
         [*value.get('cleanup_category_ids', []), *MACOS_CLEANUP_CATEGORY_IDS]))[:50]
     value['macos_cleanup_locations_added'] = True
+    return value
+
+
+def with_driver_auto_install(value):
+    """Install every driver update Windows offers automatically (owner choice).
+
+    Applied once to existing settings; turning it off later in Settings is kept.
+    """
+    value.update(driver_updates_enabled=True, driver_policy='install_all', driver_changes_approved=True,
+                 driver_update_agreements_accepted=True, driver_auto_install_added=True)
     return value
 
 
@@ -248,6 +261,10 @@ class Preferences:
                     # on (in memory; loading never writes). The marker travels
                     # with the next save, so a later untick is kept.
                     result = self.validate(with_macos_cleanup_locations(result))
+                if (sys.platform == 'win32' and isinstance(raw, dict)
+                        and raw.get('driver_auto_install_added') is not True
+                        and result.get('setup_version') == CURRENT_SETUP_VERSION):
+                    result = self.validate(with_driver_auto_install(result))
                 return result
             except FileNotFoundError:
                 return full_optimization_settings()

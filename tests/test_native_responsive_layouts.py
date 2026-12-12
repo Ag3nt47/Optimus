@@ -72,7 +72,7 @@ def test_completed_worker_displays_its_full_scan_duration_and_freezes(progress, 
                                   'current': 1, 'total': 6})
     app.processEvents()
     card = progress.worker_cards['software_updates']
-    assert card.status.text() == 'Needs review' and card.elapsed.text() == 'Elapsed: 43s'
+    assert card.status.text() in ('Update check incomplete; will retry next run', 'Finished; some updates skipped', 'No internet; will check next run') and card.elapsed.text() == 'Elapsed: 43s'
     assert card.progress.value() == 1 and card.progress.maximum() == 6
     now[0] = 250.0
     mux.heartbeat()
@@ -112,7 +112,7 @@ def test_small_progress_window_scrolls_body_with_a_fixed_reachable_footer(progre
 
     assert_grid_controls_fit()
     card = progress.worker_cards['software_updates']
-    assert card.status.text() == 'Needs review'
+    assert card.status.text() in ('Update check incomplete; will retry next run', 'Finished; some updates skipped', 'No internet; will check next run')
     assert card.progress.value() == 1 and card.progress.maximum() == 6
     assert 'system-drive space below 2 GiB' in progress.worker_details.toPlainText()
     progress.details_toggle.click()

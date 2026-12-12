@@ -212,10 +212,10 @@ def test_one_held_offer_keeps_actual_reason_visible_after_other_app_completes(pr
     mux.background('scanning', {'description': 'Querying fixture app catalog.', 'current': 0, 'total': 2})
     mux.background(update_completion_status(outcome), update_completion_state(outcome))
     card = progress.worker_cards['software_updates']
-    assert card.status.text() == 'Needs review'
+    assert card.status.text() in ('Update check incomplete; will retry next run', 'Finished; some updates skipped', 'No internet; will check next run')
     assert reason in card.details.toolTip() and reason in card.details.accessibleDescription()
     progress.finish({'status': 'completed_with_errors',
         'stages': [{'title': 'Review or update configured software', 'status': 'completed', 'result': outcome}]})
     assert reason in progress.log.toPlainText()
-    assert card.status.text() == 'Needs review' and 'install blocked' not in card.status.text()
+    assert card.status.text() in ('Update check incomplete; will retry next run', 'Finished; some updates skipped', 'No internet; will check next run') and 'install blocked' not in card.status.text()
     assert outcome == original

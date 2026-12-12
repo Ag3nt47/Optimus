@@ -190,6 +190,8 @@ def validate_driver_apply_approval(record, config):
         raise ValueError('Current saved driver automation and agreement approval is required.')
     descriptor = driver_descriptor(record)
     mode = record.get('approvalMode')
+    if config.get('driver_policy') == 'install_all' and mode == 'all':
+        return
     if config.get('driver_policy') == 'install_approved' and mode is None:
         approvals = validate_driver_approvals(config.get('driver_approved_updates', []))
         if any(all(descriptor.get(key) == value for key, value in approved.items()
@@ -299,13 +301,13 @@ def _run_drivers(backend,config,cancel_event,item_callback,*,prepared,before_ins
     navigation=cursor_for(backend,'driver_updates','Driver updates')
     policy=config.get('driver_policy','review')
     if config.get('driver_updates_enabled') is not True:return _finish(policy,[],skipped=True,review_only=True,reason='Driver maintenance is off; saved approvals are inactive.')
-    if policy not in ('review','install_approved','install_matching'):raise ValueError('Unsupported driver policy.')
+    if policy not in ('review','install_approved','install_matching','install_all'):raise ValueError('Unsupported driver policy.')
     if policy!='review' and config.get('setup_version')!=CURRENT_SETUP_VERSION:raise ValueError('Complete the current setup before automatic driver changes.')
     approvals=validate_driver_approvals(config.get('driver_approved_updates',[]))
     rules=validate_driver_devices(config.get('driver_approved_devices',[]))
     if policy!='review':
         if config.get('driver_changes_approved') is not True or config.get('driver_update_agreements_accepted') is not True:raise ValueError('Driver changes and license agreements require explicit saved approval.')
-        if not (approvals if policy=='install_approved' else rules):raise ValueError('Choose exact driver updates or device/provider/class rules before automation.')
+        if policy!='install_all' and not (approvals if policy=='install_approved' else rules):raise ValueError('Choose exact driver updates or device/provider/class rules before automation.')
         if not phased:
             if not backend.is_admin():return _finish(policy,[],skipped=True,reason='Administrator access is required; no elevation or driver action was started.')
             readiness = getattr(backend, 'update_disk_readiness', None)
@@ -399,6 +401,12 @@ def _run_drivers(backend,config,cancel_event,item_callback,*,prepared,before_ins
             if len(matches)!=1 or any(matches[0].get(key)!=value for key,value in approved.items() if key not in ('eulaAccepted','canRequestUserInput','rebootBehavior')):
                 items.append({'binding':approved,'status':'skipped','reason':'The approved update or its title/device/provider metadata changed or is no longer applicable.'})
             else:selected.append(matches[0])
+    elif policy=='install_all':
+        # Every driver Windows Update currently offers for present hardware.
+        # The eligibility filter below still excludes ambiguous offers and
+        # updates that force a restart; the native step skips offers that are
+        # not newer than the installed driver.
+        selected=[dict(value,approvalMode='all') for value in fresh]
     else:
         for value in fresh:
             installed_class = None

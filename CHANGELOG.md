@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.12.59
+## 0.12.60
+
+- Driver updates install automatically on Windows: a new "Install all driver
+  updates Windows offers" policy, turned on once for existing settings (turning
+  it off in Settings is kept). Each install still backs up drivers first, skips
+  ambiguous offers and updates that force a restart, and skips offers that are
+  not newer than the installed driver.
+- 0.12.59 was not published; its changes ship in this release:
 
 - App and driver update searches now wait for an internet connection and retry
   automatically when a search fails because the computer is offline (for

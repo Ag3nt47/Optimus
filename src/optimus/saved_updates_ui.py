@@ -27,12 +27,12 @@ def approved_update_scopes(backend, settings=None):
              or configuration.get('software_update_all_approved') is True))
     windows = getattr(backend, 'system', 'win32') == 'win32'
     drivers = (windows and configuration.get('driver_updates_enabled') is True
-        and configuration.get('driver_policy') in ('install_approved', 'install_matching')
+        and configuration.get('driver_policy') in ('install_approved', 'install_matching', 'install_all')
         and configuration.get('driver_changes_approved') is True
         and configuration.get('driver_update_agreements_accepted') is True
-        and bool(configuration.get('driver_approved_updates')
+        and (configuration.get('driver_policy') == 'install_all' or bool(configuration.get('driver_approved_updates')
                  if configuration.get('driver_policy') == 'install_approved'
-                 else configuration.get('driver_approved_devices')))
+                 else configuration.get('driver_approved_devices'))))
     return configuration, bool(software or drivers)
 
 

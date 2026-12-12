@@ -773,7 +773,7 @@ class InitialSetupWizard(QWizard):
         body = self._page('drivers', '10. Driver Updater',
             'Load fresh Windows Update driver candidates. Review only, approve exact update IDs/revisions, or approve future updates for selected exact hardware/provider/class combinations. No unlisted device or provider is authorized.')
         self._check(body, 'driver_updates_enabled', 'Include Driver Updater in maintenance')
-        self.driver_policy = self._policy(body, 'driver_policy', [('Scan and report only','review'),('Install my exact approved update revisions','install_approved'),('Install matching future updates for my approved devices','install_matching')])
+        self.driver_policy = self._policy(body, 'driver_policy', [('Scan and report only','review'),('Install my exact approved update revisions','install_approved'),('Install matching future updates for my approved devices','install_matching'),('Install all driver updates Windows offers automatically','install_all')])
         load = QPushButton('Load available Windows Update drivers')
         load.clicked.connect(self.load_driver_approvals)
         self.driver_offer_load_button=load
@@ -1283,7 +1283,10 @@ class InitialSetupWizard(QWizard):
             if section in (None,'startup') and result['startup_review_enabled'] and result['startup_policy'] != 'review':
                 if not self._startup_loaded or not result['startup_approved_entries'] or not result['startup_changes_approved']:
                     raise ValueError('Load current startup entries, select exact entries and approve disabling, or choose Review.')
-            if section in (None,'drivers') and result['driver_updates_enabled'] and result['driver_policy'] != 'review':
+            if (section in (None,'drivers') and result['driver_updates_enabled'] and result['driver_policy'] == 'install_all'
+                    and not (result['driver_changes_approved'] and result['driver_update_agreements_accepted'])):
+                raise ValueError('Approve automatic driver installation and the driver agreements, or choose Scan and report only.')
+            if section in (None,'drivers') and result['driver_updates_enabled'] and result['driver_policy'] not in ('review', 'install_all'):
                 loaded = self._drivers_loaded if result['driver_policy']=='install_approved' else self._hardware_loaded
                 stale_hardware = bool(self._checked(self.hardware_targets)) and not self._hardware_loaded
                 if not loaded or stale_hardware or not result['driver_changes_approved'] or not result['driver_update_agreements_accepted']:
@@ -1403,7 +1406,8 @@ class InitialSetupWizard(QWizard):
         policy_labels = {'review':'Review only', 'keep_oldest':'Keep oldest modified copy',
             'keep_newest':'Keep newest modified copy', 'disable_selected':'Disable selected sign-in entries',
             'install_approved':'Install exact approved update revisions',
-            'install_matching':'Install matching future updates for approved hardware, provider and class'}
+            'install_matching':'Install matching future updates for approved hardware, provider and class',
+            'install_all':'Install all driver updates Windows offers'}
         for enabled, policy, label in (('duplicates_enabled','duplicate_policy','Local duplicate recycling'),('cloud_review_enabled','cloud_policy','OneDrive recycling'),('startup_review_enabled','startup_policy','Startup'),('driver_updates_enabled','driver_policy','Drivers')):
             if settings.get(enabled) and settings[policy] != 'review':
                 actions.append(label+': '+policy_labels[settings[policy]])
@@ -1423,7 +1427,9 @@ class InitialSetupWizard(QWizard):
             for entry in settings['startup_approved_entries']:
                 actions.append('Disable sign-in entry: '+str(entry.get('Name','Unnamed entry'))+'\n  Command: '+str(entry.get('Command',''))+'\n  Source: '+str(entry.get('Source',''))+'\n  Location: '+str(entry.get('Location','')))
         if settings.get('driver_updates_enabled') and settings['driver_policy'] != 'review':
-            if settings['driver_policy'] == 'install_matching':
+            if settings['driver_policy'] == 'install_all':
+                actions.append('Every driver update Windows Update offers for present hardware installs automatically after a driver backup. Updates that force a restart are skipped.')
+            elif settings['driver_policy'] == 'install_matching':
                 for device in settings['driver_approved_devices']:
                     actions.append('Approved driver provider: '+str(device['provider'])+'; class: '+str(device['class'])+'\n  Hardware ID: '+str(device['hardwareId'])+'\n  Driver date must be '+str(device['notOlderThanDriverDate'])+' or later.')
             else:

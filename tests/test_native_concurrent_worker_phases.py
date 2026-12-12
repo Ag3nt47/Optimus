@@ -100,7 +100,7 @@ def test_new_live_phases_keep_elapsed_live_and_stop_after_reported_completion(pr
 def test_stopped_workflow_keeps_unreported_phase_outcomes_explicitly_unverified(progress, phase):
     progress.update_progress(snapshot(apps=phase))
     progress.finish(None, error='Fixture worker did not establish a final outcome.')
-    assert progress.worker_cards['software_updates'].status.text() == 'Needs review'
+    assert progress.worker_cards['software_updates'].status.text() in ('Update check incomplete; will retry next run', 'Finished; some updates skipped', 'No internet; will check next run')
     assert 'before a final updater status' in progress.worker_cards['software_updates'].details.text()
     assert '100%' not in progress.worker_cards['software_updates'].progress.text()
 

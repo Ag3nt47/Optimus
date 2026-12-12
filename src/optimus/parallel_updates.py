@@ -692,7 +692,7 @@ def _driver_completion_counts(result, evidence):
     unverified; a restart remains a separate installer barrier.
     """
     offers = evidence.get('offers_count')
-    if (result.get('policy') not in ('install_approved', 'install_matching')
+    if (result.get('policy') not in ('install_approved', 'install_matching', 'install_all')
             or result.get('review_only') is True or evidence.get('complete') is not True
             or type(offers) is not int or offers < 0):
         return None
