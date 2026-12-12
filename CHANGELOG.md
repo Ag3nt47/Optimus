@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.62
 
 - macOS: Optimus installs the macOS support package 1.2.0 automatically and
   runs its read-only Mac checks in the background after every launch. Every
