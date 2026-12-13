@@ -226,6 +226,19 @@ class _Job(QRunnable):
             self.signals.finished.emit()
 
 
+HANDOFF_EXIT_SECONDS = 120
+
+
+def _exit_if_shutdown_hangs(seconds=HANDOFF_EXIT_SECONDS):
+    """After an accepted quit for a Mac update, end this process if shutdown
+    stalls, so the waiting helper can install the verified update."""
+    import os
+    timer = threading.Timer(seconds, lambda: os._exit(0))
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
 class StartupUpdateController(QObject):
     """One check/prompt, then update or the normal per-launch review."""
     def __init__(self, window, backend, *, resume_id=None, updater=None, continue_startup=None,
@@ -475,11 +488,25 @@ class StartupUpdateController(QObject):
         self.pending = False
         self._handoff_committed = True
         self.window._startup_update_pending = False
+        watchdog = _exit_if_shutdown_hangs()
         if not self.window.quit_application():
-            # The helper gives up after a few minutes if Optimus stays open.
+            watchdog.cancel()
+            # Something kept Optimus open. The helper keeps waiting and applies
+            # the verified update whenever Optimus quits; never leave the
+            # progress window stuck on "Restarting".
             self._handoff_committed = False
             self._accepted_update = False
-            self._fallback('Restart was cancelled; the update installs on the next start.')
+            note = ('Optimus ' + str(result.get('version') or '') + ' is downloaded and verified. '
+                    'Optimus could not close right now; the update installs as soon as you quit Optimus.').replace('  ', ' ')
+            if self._progress is not None:
+                self._progress.settled(note)
+                self._progress.close()
+                self._progress = None
+            self._badge('available', version=str(result.get('version') or ''), detail=note)
+            notice = getattr(self.window, 'version_notice', None)
+            if notice is not None:
+                notice.setText(notice.text().split('\n', 1)[0] + '\nUpdate ready · installs when you quit Optimus')
+            self._fallback(note)
 
     def _staged(self, result):
         if (isinstance(result, dict) and result.get('status') == 'staged'

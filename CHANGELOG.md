@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.65
+
+- macOS self-update no longer gets stuck on "Restarting Optimus". If
+  something keeps Optimus open, the update window closes and says the
+  downloaded, verified update installs as soon as you quit Optimus; the
+  bottom-left notice shows "Update ready · installs when you quit Optimus".
+  The update helper now waits up to a day for that quit instead of giving up
+  after three minutes.
+- After Optimus accepts the quit for an update, it ends its own process if
+  shutdown stalls for two minutes, so the waiting helper can install the
+  update and reopen Optimus.
+
 ## 0.12.64
 
 - The main window shows the running Optimus version in its bottom-left

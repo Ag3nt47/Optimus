@@ -19,10 +19,12 @@ import uuid
 
 _HELPER = r'''#!/bin/sh
 pid="$1"; target="$2"; new="$3"; folder="$4"
+# Wait (up to a day) for that Optimus to quit; if it could not quit right
+# away, the verified update is applied whenever it is closed later.
 i=0
 while kill -0 "$pid" 2>/dev/null; do
-  sleep 1; i=$((i+1))
-  [ "$i" -ge 180 ] && exit 1
+  sleep 2; i=$((i+1))
+  [ "$i" -ge 43200 ] && exit 1
 done
 backup="$target.previous-update"
 rm -rf "$backup"

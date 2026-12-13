@@ -639,3 +639,34 @@ def test_failed_macos_update_continues_the_current_version(owner):
     value.start()
     wait_for(app, lambda: window.review_launch.called)
     window.quit_application.assert_not_called()
+
+
+def test_macos_update_arms_the_exit_watchdog_before_quitting(owner, _no_update_exit_watchdog):
+    app, window, backend, settings = owner
+    check = {'status': 'available', 'automatic_install_supported': False,
+             'offer': {'version': '0.12.99', 'release_id': 1}}
+    order = []
+    _no_update_exit_watchdog.clear()
+    window.quit_application = Mock(side_effect=lambda: order.append(len(_no_update_exit_watchdog)) or True)
+    mac = Mock(return_value={'status': 'dispatched', 'started': True, 'version': '0.12.99'})
+    value, service = controller(owner, updater(check=Mock(return_value=check)), macos_updater=mac)
+    value.start()
+    wait_for(app, lambda: window.quit_application.called)
+    assert order == [1]  # The watchdog already runs while shutdown happens.
+
+
+def test_macos_update_refused_close_explains_it_installs_on_quit(owner):
+    app, window, backend, settings = owner
+    check = {'status': 'available', 'automatic_install_supported': False,
+             'offer': {'version': '0.12.99', 'release_id': 1}}
+    window.quit_application = Mock(return_value=False)
+    mac = Mock(return_value={'status': 'dispatched', 'started': True, 'version': '0.12.99'})
+    value, service = controller(owner, updater(check=Mock(return_value=check)), macos_updater=mac)
+    value.start()
+    wait_for(app, lambda: window.quit_application.called and value._progress is None)
+    assert 'installs as soon as you quit' in window.status.text()
+
+
+def test_macos_helper_keeps_waiting_for_a_later_quit():
+    from optimus.macos_self_update import _HELPER
+    assert '43200' in _HELPER and 'sleep 2' in _HELPER
