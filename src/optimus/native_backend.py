@@ -10,6 +10,7 @@ import platform
 import plistlib
 import re
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -213,6 +214,29 @@ class NativeProcessHarness:
                 path = destination / ('process-scan-' + identity + '.json')
             atomic_json(path, self._reports[identity])
             return {'path': str(path), 'read_only': True}
+
+
+def parse_malware_scan(stdout, returncode, stderr=''):
+    """Summarize optimus-malware-scan.sh output for the run report."""
+    lines = [line.strip() for line in str(stdout or '').splitlines()]
+    findings = [line[len('[found]'):].strip() for line in lines if line.startswith('[found]')]
+    warnings = [line[len('[warn]'):].strip() for line in lines if line.startswith('[warn]')]
+    notes = [line[len('[note]'):].strip() for line in lines if line.startswith('[note]')]
+    value = {'scanner': 'Optimus macOS malware scan', 'threats': findings[:200], 'warnings': warnings[:200],
+             'notes': notes[:50], 'report': '\n'.join(lines)[-20000:], 'failed_items': 0}
+    if returncode not in (0, 1):
+        detail = (str(stderr or '').strip().splitlines() or ['The macOS malware scan could not run.'])[-1]
+        value.update(status='failed', failed_items=1, error=detail[:500],
+                     note='The macOS malware scan could not run; nothing was checked.')
+    elif findings:
+        value.update(status='threats_found', requiresReview=True,
+                     note=f'{len(findings)} possible threat(s) found. Review each item; nothing was deleted or moved.')
+    elif warnings:
+        value.update(status='needs_review', requiresReview=True,
+                     note=f'No threats found; {len(warnings)} warning(s) need review. Nothing was changed.')
+    else:
+        value.update(status='clean', note='No threats were found. Nothing was changed.')
+    return value
 
 
 class NativeBackend(Backend):
@@ -699,8 +723,22 @@ class NativeBackend(Backend):
             return self.updates_scan()
         raise UnsupportedOperation('This security recommendation requires review in native system settings.')
 
-    def scan_spyware(self, cancel_event=None):
-        raise UnsupportedOperation('A native antimalware scan is not bundled. Use installed security software; Optimus does not label ordinary background applications as spyware.')
+    def scan_spyware(self, cancel_event=None, *, full=False, home=None):
+        """macOS: run the verified support package's malware scan (report only)."""
+        if self.system != 'darwin' and home is None:
+            raise UnsupportedOperation('A native antimalware scan is not bundled. Use installed security software; Optimus does not label ordinary background applications as spyware.')
+        from . import macos_support
+        if cancel_event is not None and cancel_event.is_set():
+            return {'cancelled': True, 'failed_items': 0, 'note': 'Cancelled before the malware scan started.'}
+        try:
+            result = macos_support.run_script('optimus-malware-scan.sh', *(['--full'] if full else []),
+                                              home=home, timeout=1800)
+        except (OSError, macos_support.SupportPackageError) as error:
+            return {'status': 'unavailable', 'failed_items': 1, 'error': str(error)[:500],
+                    'note': 'The macOS malware scan needs macOS support package 1.3.0 or newer. Optimus installs it after launch; restart Optimus and try again.'}
+        except subprocess.TimeoutExpired:
+            return {'status': 'timeout', 'failed_items': 1, 'note': 'The macOS malware scan did not finish within 30 minutes.'}
+        return parse_malware_scan(result.stdout, result.returncode, result.stderr)
 
     def apply_system_privacy(self, settings, cancel_event=None):
         raise UnsupportedOperation('Windows advertising and diagnostic registry controls do not apply. Review native application privacy and telemetry settings.')

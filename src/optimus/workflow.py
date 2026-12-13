@@ -82,6 +82,9 @@ DEFAULTS = {
     'defender_scan_reuse_enabled': True, 'defender_scan_reuse_hours': 6,
     'drive_optimization_enabled': False, 'auto_continue_fixes_enabled': False,
     'recycle_bin_empty_enabled': False,
+    # Force-close the user's other apps (not Angerona, security or system
+    # components) at the start of each active cleanup.
+    'close_other_apps_enabled': True,
     'parallel_app_updates_enabled': False,
     'interface_priority_boost_enabled': True,
     'update_compatibility_mode_enabled': False, 'windows_cpu_compatibility_enabled': False,
@@ -127,6 +130,9 @@ DEFAULTS = {
     # After a run: apply every automatic and reviewed fix with no dialogs,
     # then show one summary. Off by default; set explicitly by the user.
     'apply_all_fixes_without_review': False,
+    # Owner choice: new installs (full preset) and, once, existing settings
+    # turn apply-all on; this marker records that so a later untick is kept.
+    'apply_all_fixes_added': False,
 }
 DEFAULTS.update(copy.deepcopy(APPROVAL_DEFAULTS))
 DEFAULTS.update(copy.deepcopy(SMART_DEFAULTS))
@@ -170,10 +176,12 @@ def full_optimization_settings(settings=None):
         'startup_review_enabled': True, 'software_updates_enabled': True,
         'driver_updates_enabled': True, 'post_process_review_enabled': True,
         'privacy_advertising_enabled': True, 'privacy_diagnostics_enabled': True,
-        'spyware_scan_enabled': True, 'security_review_enabled': True,
+        # Virus/spyware scans run only when the user turns them on.
+        'spyware_scan_enabled': False, 'security_review_enabled': True,
         'windows_security_updates_enabled': True,
         'legacy_patch_review_enabled': True,
         'consumer_debloat_enabled': True,
+        'apply_all_fixes_without_review': True, 'apply_all_fixes_added': True,
     })
     if not value.get('browser_cleanup_browsers'):
         value['browser_cleanup_browsers'] = copy.deepcopy(DEFAULTS['browser_cleanup_browsers'])
@@ -259,6 +267,14 @@ class Preferences:
                     # on (in memory; loading never writes). The marker travels
                     # with the next save, so a later untick is kept.
                     result = self.validate(with_macos_cleanup_locations(result))
+                if isinstance(raw, dict) and 'apply_all_fixes_added' not in raw:
+                    # Owner choice: apply recommendations without review
+                    # windows. Applied once; turning it off later is kept.
+                    try:
+                        result = self.validate(dict(result, apply_all_fixes_without_review=True,
+                                                    auto_continue_fixes_enabled=True, apply_all_fixes_added=True))
+                    except ValueError:
+                        pass  # Keep the saved choices unchanged.
                 if (sys.platform == 'win32' and isinstance(raw, dict)
                         and raw.get('driver_auto_install_added') is not True
                         and result.get('setup_version') == CURRENT_SETUP_VERSION):
@@ -497,7 +513,21 @@ class Workflow:
                 return result
 
             serial_job = None
-            stages = [('Inspect current resource usage', 'Reading running programs, memory, storage, startup entries and services.', self.backend.audit)]
+            def initial_audit():
+                # Close the user's other apps first, so files and caches are
+                # not in use and the before-inventory shows the closed state.
+                if configuration['close_other_apps_enabled'] and not cancelled():
+                    from .app_closer import close_other_apps
+                    try:
+                        report['closed_apps'] = close_other_apps(self.backend.data_dir, cancel_event=cancel_event,
+                            progress_callback=item_progress('Inspect current resource usage'))
+                    except Exception as error:  # Never block maintenance on this step.
+                        report['closed_apps'] = {'status': 'failed', 'error': str(error)[:500], 'items': []}
+                return self.backend.audit()
+            stages = [('Inspect current resource usage',
+                       ('Force closing your other open apps (Angerona, security software and Windows components stay running), then reading running programs, memory, storage, startup entries and services.'
+                        if configuration['close_other_apps_enabled'] else 'Reading running programs, memory, storage, startup entries and services.'),
+                       initial_audit)]
             if configuration['hardware_health_enabled'] and callable(getattr(self.backend, 'hardware_health', None)):
                 from .hardware_health import HEALTH_STAGE
                 def hardware_health():
@@ -754,6 +784,11 @@ class Workflow:
                 stages.append(('Check or install Windows security updates',
                                'Checking applicable Security/Critical patches through the configured Windows Update service; installation uses saved scope and agreement approvals, without an automatic reboot.', security_updates))
             if configuration['spyware_scan_enabled']:
+                from .scanner_tools import UPDATE_STAGE, update_scanner_tools
+                stages.append((UPDATE_STAGE,
+                               'Checking GitHub for newer releases of the scanner tools (Zero Breach) and installing verified updates. Runs only because the virus/spyware scan is on.',
+                               lambda: update_scanner_tools(self.backend, configuration, cancel_event=cancel_event,
+                                                            progress_callback=item_progress(UPDATE_STAGE))))
                 def scan_threats():
                     automatic_scan = getattr(self.backend, 'scan_spyware_automatic', None)
                     operation = automatic_scan if callable(automatic_scan) else self.backend.scan_spyware
@@ -767,6 +802,10 @@ class Workflow:
                 stages.append(('Scan for spyware and malware',
                                'Checking current Defender protection and threats, then running a quick scan unless a recent completed scan meets the saved reuse conditions.',
                                scan_threats))
+                from .scanner_tools import SCAN_STAGE, scan_with_tools
+                stages.append((SCAN_STAGE, 'Running the installed scanner tools (Zero Breach quick spyware-indicator scan). Report only.',
+                               lambda: scan_with_tools(self.backend, configuration, cancel_event=cancel_event,
+                                                       progress_callback=item_progress(SCAN_STAGE))))
             if configuration['security_review_enabled']:
                 def security_review():
                     result = self.backend.security_status()

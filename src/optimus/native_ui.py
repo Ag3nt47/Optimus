@@ -169,6 +169,8 @@ class NativeSetupWizard(QWizard):
     def _build_cleanup(self):
         body = self.page_body('Which temporary and browser data?',
             'Browser cleanup asks Close and clean / Skip separately for each open browser.')
+        if sys.platform in ('darwin', 'win32'):
+            self.check(body, 'close_other_apps_enabled', 'Force close my other open apps when a cleanup starts (Angerona, security software and macOS components stay open)')
         self.check(body, 'cleanup_enabled', 'Clean selected rebuildable temporary/cache files')
         self.check(body, 'recycle_bin_empty_enabled', 'Empty the Trash each run (permanent; items Optimus recycles in the same run are kept until the next)')
         self.intensity = QComboBox()
@@ -361,6 +363,8 @@ class NativeSetupWizard(QWizard):
     def _build_summary(self, first_run):
         body = self.page_body('Review and save', 'Approvals persist until you change them in Settings.')
         self.check(body, 'security_review_enabled', 'Inspect native security/update status and show recommendations')
+        if sys.platform == 'darwin':
+            self.check(body, 'spyware_scan_enabled', 'Scan for viruses, malware and spyware each run (off by default). When on, Optimus also downloads and updates the scanner tools (Zero Breach) from GitHub; ClamAV is used when installed')
         self.speed_summary = note(body, '')
         def speed_summary(enabled):
             self.speed_summary.setText('Automatic reversible speed enhancements: ' + ('enabled. Supported power-policy changes run during Optimize after fresh checks; review and restore are available in Settings.'
@@ -922,6 +926,11 @@ class NativeOptimusWindow(OptimusWindow):
     def _offer_post_optimization_reviews(self, result, settings):
         from .unattended_configuration import matches_unattended
         if self._emergency_stopping or self._quitting or matches_unattended(settings):
+            self._post_review_active = False
+            return
+        if settings.get('apply_all_fixes_without_review') is True:
+            # No follow-up questions: findings stay in the results window and
+            # run report; the only remaining choice is closing that window.
             self._post_review_active = False
             return
         try:

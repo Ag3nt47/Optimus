@@ -30,7 +30,7 @@ _SUPPORTED = frozenset(('priority', 'affinity', 'startup', 'service', 'powerplan
 _FOLDERS = ('runs', 'MaintenanceHistory', 'parallel-updates', 'process-harness/actions',
             'drive-optimization', 'recovery/driver-backups', 'recovery/system-restore',
             'file-utilities', 'smart-maintenance', 'system-privacy', 'change-history',
-            'background-apps')
+            'background-apps', 'closed-apps')
 LIMIT = 500
 MAX_SELECTION = 2000
 

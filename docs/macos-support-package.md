@@ -12,7 +12,7 @@ leftover and large-file checks. Before running anything it re-checks every
 installed file against the verified manifest; a changed file is never run.
 
 The bottom-right corner of the Optimus window then shows **macOS support
-package 1.2.0 installed** with the result (for example *Mac checks: 2
+package 1.3.0 installed** with the result (for example *Mac checks: 2
 warnings · 3.4 GB can be cleaned*). Its menu can:
 
 - open the latest reports (`~/Library/Application Support/Optimus/macos-support/reports/latest`)
@@ -40,6 +40,16 @@ Defender scan, launchd startup items in place of startup entries and services,
 TRIM/SMART/APFS health in place of drive optimization, and DNS/network reset
 guidance. `optimus-compat.sh` reports which download and tools fit a given
 Mac, including older macOS versions.
+
+Version 1.3.0 adds `optimus-malware-scan.sh`, the Mac virus, malware and
+spyware scan. Optimus runs it during cleanup only when *Scan for viruses,
+malware and spyware* is turned on (it is off by default). It checks XProtect,
+Gatekeeper and System Integrity Protection, launch agents and daemons that
+start programs from temporary, shared, Downloads, cache or hidden folders or
+unsigned programs, and Gatekeeper's assessment of every app; with ClamAV
+installed (`brew install clamav`) it also scans Downloads, Desktop, shared and
+temporary folders. It reports only and deletes nothing. The automatic checks
+after launch run its quick part without ClamAV.
 
 Versions 1.1.0 and 1.2.0 add Mac tools that go past the Windows feature set:
 

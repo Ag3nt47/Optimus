@@ -365,7 +365,7 @@ class InitialSetupWizard(QWizard):
         body.addWidget(_label('Results are measured observations. A high memory reading does not establish that every background program is unnecessary, and no speedup is guaranteed.'))
         self._check(body, 'post_process_review_enabled', 'After completion, offer process/startup and installed-application review')
         self._check(body, 'security_review_enabled', 'Check Windows security and offer individually reviewed fixes after completion')
-        self._check(body, 'spyware_scan_enabled', 'Run a Microsoft Defender quick scan for viruses, malware and spyware')
+        self._check(body, 'spyware_scan_enabled', 'Run a virus, malware and spyware scan (Microsoft Defender + Zero Breach; scanner tools update from GitHub only while this is on)')
         reuse_scan = self._check(body, 'defender_scan_reuse_enabled', 'Avoid repeating a recent healthy Defender quick scan during Auto Clean')
         reuse_age = QSpinBox()
         reuse_age.setRange(1, 24)

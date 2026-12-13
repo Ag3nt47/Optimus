@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.12.63
+
+- Cleanup now starts by force closing your other open apps (Chrome, Steam,
+  Discord, launchers and so on) on Windows and macOS, so their caches and
+  files are not in use. Angerona and anything it started, Optimus itself,
+  Microsoft Defender/Windows Security and other antivirus, Windows and macOS
+  system components, driver/input helpers and other accounts' processes are
+  never closed. Apps are asked to quit and killed if still running a few
+  seconds later; unsaved work in them is lost. Each run's closed apps are
+  listed in Change History. Turn it off in Settings (*Force close my other
+  open apps when a cleanup starts*).
+- Recommendations are applied automatically. *Apply ALL fixes without review*
+  is now on for new installs and is turned on once for existing settings (turn
+  it off again in Settings and it stays off). When the scan finishes, no
+  review or follow-up dialogs open: fixes are applied and the results window
+  shows one summary, which you close. Saved follow-up fixes and the scan's
+  recommendations now both run instead of the second being dropped.
+- The virus/spyware scan is off by default and runs only when you turn it on.
+  While it is on, each cleanup also checks GitHub for newer releases of the
+  scanner tools (Zero Breach), installs SHA-256-verified updates and runs them
+  after the main scan. With the scan off, nothing is downloaded.
+- macOS: the virus/spyware scan now works on a Mac (it was Windows-only and
+  silently did nothing). It uses the new macOS support package 1.3.0
+  malware scan: XProtect, Gatekeeper and SIP status, suspicious launch agents
+  and daemons, unsigned apps, and a ClamAV file scan when ClamAV is installed.
+- macOS support package 1.3.0 is pinned and installed automatically.
+
 ## 0.12.62
 
 - The main window has an X close button next to STOP, and the tray's Quit

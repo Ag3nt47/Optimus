@@ -45,9 +45,11 @@ def test_first_full_setup_defaults_to_startup_all_ages_and_run_after_save(qapp, 
         assert wizard.controls['request_admin_on_startup'].isChecked()
         for key in ('browser_cache_enabled', 'browser_history_enabled', 'browser_cookies_enabled',
                     'browser_download_history_enabled', 'privacy_advertising_enabled',
-                    'privacy_diagnostics_enabled', 'security_review_enabled', 'spyware_scan_enabled',
+                    'privacy_diagnostics_enabled', 'security_review_enabled',
                     'post_process_review_enabled', 'consumer_debloat_enabled'):
             assert wizard.controls[key].isChecked()
+        # Virus/spyware scans run only when the user turns them on.
+        assert not wizard.controls['spyware_scan_enabled'].isChecked()
         assert wizard.software_policy.currentData() == 'review'
         assert not wizard.software_agreements.isChecked()
         assert not wizard.driver_consent.isChecked()
@@ -184,7 +186,8 @@ def test_full_summary_explains_privacy_security_consumer_scope_and_post_review(q
         before = wizard.collect_choices()
         wizard.refresh_summary()
         text = wizard.summary.toPlainText()
-        for expected in ('Full Optimization', 'All eligible', 'Microsoft Defender quick scan',
+        assert 'Microsoft Defender quick scan' not in text  # Scanning is off by default.
+        for expected in ('Full Optimization', 'All eligible',
                          'Yes/No', 'Post-completion', 'Consumer package scope', CONSUMER_PACKAGE_NAMES[0]):
             assert expected in text
         assert wizard.collect_choices() == before

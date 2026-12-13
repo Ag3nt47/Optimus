@@ -133,7 +133,7 @@ def test_full_workflow_uses_zero_age_and_returns_reviews_without_taking_actions(
     assert result['stages'][-2]['result']['review_only'] is True
     assert result['stages'][-1]['result'] == result['final_verification']
     service.apply_system_privacy.assert_called_once()
-    service.scan_spyware.assert_called_once()
+    service.scan_spyware.assert_not_called()  # Scanning is off by default.
     service.process_harness_apply.assert_not_called()
     service.apply_security_recommendation.assert_not_called()
     service.update_app_unattended.assert_not_called()

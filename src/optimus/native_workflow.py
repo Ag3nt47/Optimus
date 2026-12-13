@@ -383,7 +383,18 @@ class NativeWorkflow:
                             deleted_bytes=state.get('deleted_bytes'), deleted_count=state.get('deleted_count'),
                             description=str(state.get('description') or value['label'])))
 
-            stages = [('Inspect native resources and process identities', self.backend.audit)]
+            def initial_audit():
+                # Close the user's other apps first (macOS and Windows only).
+                if configuration.get('close_other_apps_enabled', True) is True and not _cancelled(cancel_event):
+                    from .app_closer import close_other_apps, supported
+                    if supported():
+                        try:
+                            report['closed_apps'] = close_other_apps(self.backend.data_dir, cancel_event=cancel_event,
+                                                                     progress_callback=serial_item_progress)
+                        except Exception as error:  # Never block maintenance on this step.
+                            report['closed_apps'] = {'status': 'failed', 'error': str(error)[:500], 'items': []}
+                return self.backend.audit()
+            stages = [('Inspect native resources and process identities', initial_audit)]
             if configuration.get('hardware_health_enabled', True) and callable(getattr(self.backend, 'hardware_health', None)):
                 from .hardware_health import HEALTH_STAGE
                 def hardware_health():
@@ -445,6 +456,16 @@ class NativeWorkflow:
                 stages.append(('Review or install approved native package updates', lambda: run_native_software(self.backend, configuration, cancel_event=cancel_event, item_callback=serial_item_progress)))
             if configuration.get('driver_updates_enabled'):
                 stages.append(('Review native kernel and hardware-support coverage', self.backend.driver_updates_scan))
+            if configuration.get('spyware_scan_enabled') is True:
+                # Only when the user turned scanning on: update the scanner
+                # tools from GitHub, then scan.
+                from .scanner_tools import SCAN_STAGE, UPDATE_STAGE, scan_with_tools, update_scanner_tools
+                stages.append((UPDATE_STAGE, lambda: update_scanner_tools(self.backend, configuration, cancel_event=cancel_event,
+                                                                          progress_callback=serial_item_progress)))
+                if getattr(self.backend, 'system', '') == 'darwin':
+                    stages.append(('Scan for viruses, malware and spyware', lambda: self.backend.scan_spyware(cancel_event=cancel_event)))
+                stages.append((SCAN_STAGE, lambda: scan_with_tools(self.backend, configuration, cancel_event=cancel_event,
+                                                                   progress_callback=serial_item_progress)))
             if configuration.get('security_review_enabled'):
                 stages.append(('Review native kernel and hardware-support inventory', self.backend.driver_devices))
                 stages.append(('Review native security observations', self.backend.security_status))

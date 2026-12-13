@@ -5265,7 +5265,8 @@ class OptimusWindow(QMainWindow):
         grid.addWidget(priority, 3, 1)
         layout.addLayout(grid)
         toggles = QGridLayout()
-        labels = [('cleanup_enabled','Clean reviewed temporary files'),('recycle_bin_empty_enabled','Empty the Recycle Bin each run (permanent)'),('browser_cache_enabled','Clean selected browser caches (ask before closing active browsers)'),
+        labels = [('close_other_apps_enabled','Force close my other open apps when a cleanup starts\n(Angerona, Windows Defender/security software and Windows components stay open)'),
+            ('cleanup_enabled','Clean reviewed temporary files'),('recycle_bin_empty_enabled','Empty the Recycle Bin each run (permanent)'),('browser_cache_enabled','Clean selected browser caches (ask before closing active browsers)'),
             ('launch_at_sign_in','Launch Optimus when I sign in to Windows'),
             ('request_admin_on_startup','Ask Windows for administrator access once at app startup (UAC)'),
             ('interface_priority_boost_enabled','Prioritize Optimus interface (Above Normal CPU; takes effect the next time Optimus opens)'),
@@ -5294,7 +5295,7 @@ class OptimusWindow(QMainWindow):
             ('keep_running_on_close','Keep running in the tray when X is pressed while work is in progress'),
             ('post_process_review_enabled','Offer process/program review after completion'),
             ('security_review_enabled','Check Windows security and offer reviewed fixes'),
-            ('spyware_scan_enabled','Run a quick virus, malware and spyware scan with Microsoft Defender'),
+            ('spyware_scan_enabled','Run a quick virus, malware and spyware scan (Microsoft Defender + Zero Breach)\n(off by default; when on, scanner tools are downloaded and updated from GitHub)'),
             ('defender_scan_reuse_enabled','Avoid repeating a recent healthy Defender quick scan during Auto Clean'),
             ('review_inventory_reuse_enabled','Reuse complete application/startup review metadata briefly within this run'),
             ('hardware_health_enabled','Automatically check battery and physical-drive health; keep local per-scan graphs'),
@@ -6082,14 +6083,21 @@ class OptimusWindow(QMainWindow):
 
     @Slot(object)
     def _auto_fixes_result(self, result):
-        self._auto_continue_parent_review = None
+        parent, self._auto_continue_parent_review = self._auto_continue_parent_review, None
         self._progress_window.finish_auto_continue(result)
         if self._close_when_idle:
             self._pending_post_review = None
             self._pending_auto_fixes = None
             self.status.setText('Current fixes returned. Closing after their worker finishes saving outcomes.')
             return
-        self._prepare_post_reviews(result, dict(getattr(self._worker, 'settings', {})))
+        settings = dict(getattr(self._worker, 'settings', {}))
+        from .apply_all_fixes import SETTING
+        if (settings.get(SETTING) is True and parent is not None
+                and not (isinstance(result, dict) and isinstance(result.get('security_review'), dict))):
+            # The follow-up batch does not repeat the scan's recommendations;
+            # apply the original ones next instead of dropping them.
+            result = parent[0]
+        self._prepare_post_reviews(result, settings)
         self.status.setText('Available fixes returned results. Review the recorded outcomes and final verification.')
 
     @Slot(str)

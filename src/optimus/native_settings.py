@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import sys
 from pathlib import Path, PurePosixPath
 
 from .automation import CURRENT_SETUP_VERSION
@@ -14,7 +15,7 @@ WINDOWS_ONLY = (
     'outlook_debloat_enabled', 'edge_debloat_enabled', 'privacy_advertising_enabled',
     'office365_desktop_debloat_enabled', 'office_desktop_debloat_enabled',
     'windows_removal_enforcement_enabled',
-    'privacy_diagnostics_enabled', 'spyware_scan_enabled', 'windows_security_updates_enabled',
+    'privacy_diagnostics_enabled', 'windows_security_updates_enabled',
     'privacy_block_silent_consumer_apps_enabled', 'privacy_disable_cloud_promotions_enabled',
     'privacy_disable_clipboard_sync_enabled', 'privacy_disable_recall_snapshots_enabled',
     'privacy_disable_online_speech_enabled', 'privacy_disable_voice_activation_enabled',
@@ -27,6 +28,8 @@ WINDOWS_ONLY = (
     'python_relocation_repair_enabled',
     'review_inventory_reuse_enabled', 'defender_scan_reuse_enabled',
 )
+# The macOS virus/malware scan runs through the verified macOS support package.
+MAC_ONLY = ('spyware_scan_enabled',)
 PACKAGE_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9@+_.:/-]{0,255}\Z')
 
 
@@ -34,6 +37,8 @@ def full_native_settings(settings=None):
     result = full_optimization_settings(settings)
     for key in WINDOWS_ONLY:
         result[key] = False
+    for key in MAC_ONLY:
+        result[key] = False  # Scans run only when the user turns them on.
     result['cleanup_category_ids'] = [key for key in result['cleanup_category_ids']
                                       if key not in ('windows-temp', 'canonical-user-temp')]
     result['cloud_policy'] = result['driver_policy'] = 'review'
@@ -67,7 +72,18 @@ class NativePreferences(Preferences):
     def load(self):
         with self.lock:
             try:
-                return self.validate(json.loads(self.path.read_text(encoding='utf-8')))
+                raw = json.loads(self.path.read_text(encoding='utf-8'))
+                migrated = raw
+                if isinstance(raw, dict) and 'apply_all_fixes_added' not in raw:
+                    # Owner choice: apply recommendations without review windows.
+                    migrated = dict(migrated, apply_all_fixes_without_review=True, auto_continue_fixes_enabled=True,
+                                    apply_all_fixes_added=True)
+                if migrated is not raw:
+                    try:
+                        return self.validate(migrated)
+                    except ValueError:
+                        pass  # Keep the saved choices unchanged.
+                return self.validate(raw)
             except FileNotFoundError:
                 return self.validate(full_native_settings())
             except (OSError, ValueError, TypeError, json.JSONDecodeError):
@@ -107,6 +123,10 @@ class NativePreferences(Preferences):
         common = copy.deepcopy(raw)
         for key in WINDOWS_ONLY:
             common[key] = False
+        for key in MAC_ONLY:
+            if type(raw.get(key)) is not bool:
+                raise ValueError(key + ' must be on or off.')
+            common[key] = raw[key] if sys.platform == 'darwin' else False
         common.update(duplicate_roots=[], duplicates_enabled=False,
                       python_relocation_approvals=[],
                       startup_approved_entries=[], startup_review_enabled=False,
