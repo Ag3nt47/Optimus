@@ -77,6 +77,7 @@ class FixtureBackend:
         self.settings.update(setup_version=CURRENT_SETUP_VERSION, automation_mode='manual',
             reduce_motion=True, background_analysis_enabled=False, speed_enhancements_enabled=True,
             auto_continue_fixes_enabled=False, apply_all_fixes_without_review=False, parallel_app_updates_enabled=False,
+            close_other_apps_enabled=False,
             drive_optimization_enabled=False,
             browser_cache_enabled=False, browser_history_enabled=False, browser_cookies_enabled=False,
             browser_download_history_enabled=False, post_process_review_enabled=True)

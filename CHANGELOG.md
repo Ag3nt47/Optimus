@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.64
+
+- The main window shows the running Optimus version in its bottom-left
+  corner, in the same style as the macOS support package notice. During
+  startup it follows the self-update: checking GitHub, downloading,
+  installing and restarting, then "Up to date" or why an update did not
+  apply (amber). Its menu opens the release notes on GitHub.
+- Tests can no longer close real apps: the new close-other-apps step is
+  stubbed in every test except its own fake-process tests. On Windows CI the
+  real step closed runner and test processes and stalled the 0.12.63 build,
+  so 0.12.63 was not published; its changes ship in this release.
+
 ## 0.12.63
 
 - Cleanup now starts by force closing your other open apps (Chrome, Steam,

@@ -4880,15 +4880,20 @@ class OptimusWindow(QMainWindow):
         landing_layout.addLayout(top_controls)
         landing_layout.addWidget(self.landing_scroll, 1)
         self.macos_support_notice = None
+        bottom_controls = QHBoxLayout()
+        # Bottom-left: "Optimus <version>" and the startup update check
+        # (checking GitHub, downloading, restarting, up to date).
+        from .widgets.version_notice import VersionNotice
+        self.version_notice = VersionNotice(self, landing)
+        bottom_controls.addWidget(self.version_notice, 0, Qt.AlignLeft | Qt.AlignBottom)
+        bottom_controls.addStretch()
         if sys.platform == 'darwin':
             # Bottom-right: "macOS support package installed" and the latest
             # Mac check result. Filled in by start_macos_support().
             from .widgets.macos_support_notice import MacSupportNotice
             self.macos_support_notice = MacSupportNotice(self, landing)
-            bottom_controls = QHBoxLayout()
-            bottom_controls.addStretch()
             bottom_controls.addWidget(self.macos_support_notice, 0, Qt.AlignRight | Qt.AlignBottom)
-            landing_layout.addLayout(bottom_controls)
+        landing_layout.addLayout(bottom_controls)
         self.setCentralWidget(landing)
         self._window_reveal = install_global_window_reveal(self, config=self.config)
         self._build_tray()

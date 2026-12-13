@@ -258,6 +258,16 @@ class StartupUpdateController(QObject):
         self._resume_started = self._resume_completed = False
         self._released = False
 
+    def _badge(self, state, **values):
+        """Mirror the update step in the main window's bottom-left notice."""
+        notice = getattr(self.window, 'version_notice', None)
+        if notice is None:
+            return
+        try:
+            notice.set_state(state, **values)
+        except Exception:
+            pass  # The notice is informational; it never affects the update.
+
     def _stopping(self):
         return self._closed or self._closing or getattr(self.window, '_emergency_stopping', False) is True
 
@@ -344,19 +354,37 @@ class StartupUpdateController(QObject):
         except Exception as error:
             self._error('check', error)
             return
+        self._badge('installing' if self.resume_id else 'checking')
         if self.resume_id:
             self._submit('resume', lambda progress: service.consume_resume(self.resume_id), self._resume)
         else:
             self._submit('check', lambda progress: service.check(cancel_event=self.cancel), self._checked)
 
     def _progress_event(self, value):
+        notice = getattr(self.window, 'version_notice', None)
+        if notice is not None:
+            try:
+                notice.set_progress(value)
+            except Exception:
+                pass
         if not self._closed and self._progress is not None:
             self._progress.update_phase(value)
 
     def _checked(self, result):
         if self._closing or self.cancel.is_set():
+            self._badge('idle')
             self._fallback('Optimus update check cancelled.')
             return
+        offer = result.get('offer') if isinstance(result, dict) else None
+        offered = {'version': str(offer.get('version') or ''), 'release_url': str(offer.get('release_url') or '')} if isinstance(offer, dict) else {}
+        status = result.get('status') if isinstance(result, dict) else None
+        if status == 'up_to_date':
+            self._badge('up_to_date')
+        elif status == 'available' and isinstance(offer, dict):
+            automatic_route = result.get('automatic_install_supported') is True or self._macos_supported()
+            self._badge('downloading' if automatic_route else 'available', **offered)
+        else:
+            self._badge('unavailable', detail=str(result.get('reason') or '') if isinstance(result, dict) else '')
         if (isinstance(result, dict) and result.get('status') == 'available'
                 and isinstance(result.get('offer'), dict) and result.get('automatic_install_supported') is not True
                 and self._macos_supported()):
@@ -387,6 +415,7 @@ class StartupUpdateController(QObject):
             self.window.status.setText('The update prompt was closed. Auto Clean remains paused; choose Optimize to review this launch.')
             return
         if choice == 'no_update':
+            self._badge('available', **offered)
             self._fallback('Continuing the current Optimus version.')
             return
         self._accepted_update = True
@@ -437,6 +466,7 @@ class StartupUpdateController(QObject):
             self._accepted_update = False
             self._fallback('The Optimus update could not be prepared; continuing the current version.')
             return
+        self._badge('restarting')
         if self._progress is not None:
             self._progress.settled('The verified update is ready. Optimus will restart with the new version.', staged=True)
             self._progress.stage.setText('Restarting Optimus automatically')
@@ -513,6 +543,7 @@ class StartupUpdateController(QObject):
             self._begin_revoke('Update cancelled. The pending restart and automatic cleanup must be revoked before continuing.')
             return
         if isinstance(result, dict) and result.get('status') == 'dispatched' and result.get('started') is True:
+            self._badge('restarting')
             if self._progress is not None:
                 self._progress.settled('The verified update worker is waiting for Optimus to close, then will restart the new version.', staged=True)
                 self._progress.stage.setText('Restarting Optimus automatically')
@@ -587,6 +618,8 @@ class StartupUpdateController(QObject):
         if self._stopping() or self._resume_completed or self.cancel.is_set():
             return
         self._resume_completed = True
+        self._badge('updated' if isinstance(result, dict) and result.get('status') == 'accepted' else 'idle',
+                    version=getattr(getattr(self.window, 'version_notice', None), 'version', ''))
         current = self.window._settings()
         accepted = (isinstance(result, dict) and result.get('status') == 'accepted'
                     and isinstance(result.get('settings'), dict)
@@ -625,6 +658,11 @@ class StartupUpdateController(QObject):
                 button.setEnabled(True)
 
     def _fallback(self, note):
+        notice = getattr(self.window, 'version_notice', None)
+        if self._accepted_update and notice is not None and notice.busy:
+            self._badge('failed', detail=note)
+        elif notice is not None and notice.busy and not self._handoff_committed:
+            self._badge('idle')
         if self._stage_id and not self._revoked and not self._handoff_committed:
             self._begin_revoke(note)
             return
