@@ -2,6 +2,14 @@
 
 ## 0.12.65
 
+- The Mac self-update now picks the download for the Mac's real processor
+  (Intel or Apple Silicon) and, before replacing anything, checks that the
+  downloaded app is built for this Mac's processor and macOS version. An
+  incompatible download is refused and the installed Optimus is left as it
+  is. 0.12.64 could install the Apple Silicon app on an Intel Mac, which then
+  would not open ("not supported on this Mac").
+- Mac apps declare macOS 13 Ventura as their minimum version, so macOS
+  explains the requirement instead of failing to open.
 - macOS self-update no longer gets stuck on "Restarting Optimus". If
   something keeps Optimus open, the update window closes and says the
   downloaded, verified update installs as soon as you quit Optimus; the

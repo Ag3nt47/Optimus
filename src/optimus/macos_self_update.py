@@ -12,7 +12,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import plistlib
+import platform
 import shutil
+import struct
 import subprocess
 import sys
 import uuid
@@ -38,6 +40,77 @@ fi
 /usr/bin/open "$target"
 rm -rf "$folder"
 '''
+
+
+_CPU = {0x01000007: 'x86_64', 0x0100000C: 'arm64'}
+
+
+def host_architecture(runner=None, machine=None):
+    """The Mac's real CPU, even when this process runs translated."""
+    runner = runner or subprocess.run
+    try:
+        probe = runner(['/usr/sbin/sysctl', '-n', 'hw.optional.arm64'], capture_output=True, text=True, timeout=10)
+        if probe.returncode == 0 and probe.stdout.strip() == '1':
+            return 'arm64'
+    except (OSError, subprocess.SubprocessError):
+        pass
+    value = (machine or platform.machine()).casefold()
+    return 'arm64' if value in ('arm64', 'aarch64') else 'x86_64' if value in ('x86_64', 'amd64') else value
+
+
+def executable_slices(path):
+    """Map each architecture in a Mach-O executable to its minimum macOS (major, minor)."""
+    with open(path, 'rb') as stream:
+        data = stream.read(8 << 20)
+    def thin(offset):
+        head = data[offset:offset + 32]
+        if len(head) < 32 or struct.unpack('<I', head[:4])[0] != 0xFEEDFACF:
+            raise ValueError('The update executable is not a 64-bit Mach-O program.')
+        cpu, count = struct.unpack('<I', head[4:8])[0], struct.unpack('<I', head[16:20])[0]
+        position, minimum = offset + 32, (10, 0)
+        for _ in range(min(count, 512)):
+            command, size = struct.unpack('<II', data[position:position + 8])
+            if command == 0x32:  # LC_BUILD_VERSION
+                value = struct.unpack('<I', data[position + 12:position + 16])[0]
+                minimum = (value >> 16, (value >> 8) & 0xFF)
+            elif command == 0x24:  # LC_VERSION_MIN_MACOSX
+                value = struct.unpack('<I', data[position + 8:position + 12])[0]
+                minimum = (value >> 16, (value >> 8) & 0xFF)
+            if size < 8:
+                break
+            position += size
+        return _CPU.get(cpu, hex(cpu)), minimum
+    if len(data) >= 8 and struct.unpack('>I', data[:4])[0] in (0xCAFEBABE, 0xCAFEBABF):
+        wide = struct.unpack('>I', data[:4])[0] == 0xCAFEBABF
+        count, entry = struct.unpack('>I', data[4:8])[0], 32 if wide else 20
+        result = {}
+        for index in range(min(count, 8)):
+            row = data[8 + entry * index:8 + entry * (index + 1)]
+            offset = struct.unpack('>Q', row[8:16])[0] if wide else struct.unpack('>I', row[8:12])[0]
+            name, minimum = thin(offset)
+            result[name] = minimum
+        return result
+    name, minimum = thin(0)
+    return {name: minimum}
+
+
+def check_runs_here(executable, *, architecture=None, macos_version=None):
+    """Refuse an update this Mac cannot open, before the installed copy is touched."""
+    architecture = architecture or host_architecture()
+    slices = executable_slices(executable)
+    if architecture not in slices:
+        built = ', '.join(sorted(slices)) or 'unknown'
+        raise ValueError(f'The downloaded update is built for {built}, but this Mac uses {architecture}. '
+                         'It was not installed; your current Optimus is unchanged.')
+    raw = macos_version if macos_version is not None else platform.mac_ver()[0]
+    try:
+        here = tuple(int(part) for part in (raw.split('.') + ['0'])[:2])
+    except ValueError:
+        return
+    needed = slices[architecture]
+    if here < needed:
+        raise ValueError(f'The downloaded update needs macOS {needed[0]}.{needed[1]} or newer; this Mac runs {raw}. '
+                         'It was not installed; your current Optimus is unchanged.')
 
 
 def current_bundle(executable=None):
@@ -98,6 +171,7 @@ def stage_and_dispatch(updater, offer, *, cancel_event=None, progress_callback=N
             version = plistlib.load(stream).get('CFBundleShortVersionString')
         if version != offer['version']:
             raise ValueError('The update archive version differs from the release.')
+        check_runs_here(executable)
         (folder / offer['asset']['name']).unlink(missing_ok=True)
         helper = folder / 'apply-update.sh'
         helper.write_text(_HELPER, encoding='utf-8')

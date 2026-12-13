@@ -408,6 +408,10 @@ class SelfUpdater:
         self.installation = Path(installation) if installation is not None else Path(sys.executable).parent
         self.current_version = current_version or __version__
         self.system, self.machine = system or sys.platform, machine or platform.machine()
+        if machine is None and self.system == 'darwin':
+            # Ask for the Mac's real CPU so the matching app build is chosen.
+            from .macos_self_update import host_architecture
+            self.machine = host_architecture()
         self.transport, self.native = transport, native
         self.owner, self.clock, self.sleep = owner, clock or time.time, sleep or time.sleep
         self.lease_factory, self.launchers = lease_factory, launchers

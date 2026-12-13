@@ -82,7 +82,9 @@ def configure_macos_metadata(bundle, source):
         raise ValueError('The generated macOS application metadata is invalid.')
     version = tomllib.loads((Path(source) / 'pyproject.toml').read_text(encoding='utf-8'))['project']['version']
     value.update(CFBundleShortVersionString=version, CFBundleVersion=version,
-                 NSAppleEventsUsageDescription='Optimus requests permission to close a browser only after you choose Close and clean.')
+                 NSAppleEventsUsageDescription='Optimus requests permission to close a browser only after you choose Close and clean.',
+                 # Qt for Python 6.11 supports macOS 13 Ventura and newer.
+                 LSMinimumSystemVersion='13.0')
     # Prove the bundle carries the Optimus artwork, not PyInstaller's default.
     icon_name = value.get('CFBundleIconFile')
     expected_icon = (Path(source) / 'src/optimus/assets/optimus.icns').read_bytes()
