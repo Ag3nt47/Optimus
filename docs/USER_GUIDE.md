@@ -4,7 +4,7 @@ Optimus is a local desktop maintenance application. Its main controls are **1 cl
 
 ## Start with your configuration
 
-Every normal launch first checks GitHub for a newer stable Optimus release. An available supported update offers **Yes — update then Auto Clean**, **No — continue current version**, and **Adjust settings**. Yes displays and approves the saved cleanup summary, verifies and updates Optimus first, then restarts before cleaning with those exact unchanged choices. Incomplete setup still opens setup and requires fresh review. No, no update or an unavailable check continues the normal launch review. macOS/Linux releases offer a manual native download. See [startup updates](SELF_UPDATE.md).
+Every normal launch first checks GitHub for a newer stable Optimus release. On supported Windows installations and the macOS Optimus.app, a newer release is downloaded, verified against its published checksums, installed and restarted automatically, without a prompt. An automatic update never approves Auto Clean; the restarted version continues its normal launch review. Linux, and Windows or Mac installations that cannot be updated in place, show the official download instead. No update or an unavailable check continues the normal launch review. See [startup updates](SELF_UPDATE.md).
 
 Normal launch review asks **Auto Clean** or **Adjust settings** (default). Read the saved removal and file/browser summary. Closing the warning pauses automatic work. New users finish setup, then review the updated summary before cleaning. Opening Settings or changing maintenance scopes pauses automatic work until reviewed again. Read-only commands and smoke tests do not show this dialog or apply maintenance.
 
