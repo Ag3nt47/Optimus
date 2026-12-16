@@ -630,14 +630,25 @@ def test_macos_startup_update_downloads_and_restarts_automatically(owner):
     window.review_launch.assert_not_called()
 
 
-def test_failed_macos_update_continues_the_current_version(owner):
+@pytest.mark.parametrize('raises', [True, False], ids=['exception', 'refusal'])
+def test_failed_macos_update_keeps_the_failure_detail_and_continues(owner, raises):
     app, window, backend, settings = owner
     check = {'status': 'available', 'automatic_install_supported': False,
              'offer': {'version': '0.12.99', 'release_id': 1}}
-    mac = Mock(side_effect=OSError('offline fixture'))
-    value, service = controller(owner, updater(check=Mock(return_value=check)), macos_updater=mac)
+    reason = 'Not enough free disk space to update Optimus.'
+    mac = Mock(side_effect=OSError(reason)) if raises else Mock(return_value={'status': 'failed', 'reason': reason})
+    progress = Mock()
+    value, _ = controller(owner, updater(check=Mock(return_value=check)), macos_updater=mac,
+                          progress_factory=Mock(return_value=progress))
     value.start()
     wait_for(app, lambda: window.review_launch.called)
+    note = window.status.text()
+    assert reason in note
+    assert window.version_notice.state == 'failed'
+    assert note in window.version_notice.toolTip()
+    progress.settled.assert_called_once_with(note)
+    progress.close.assert_called_once()
+    window.review_launch.assert_called_once()
     window.quit_application.assert_not_called()
 
 
