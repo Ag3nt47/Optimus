@@ -26,19 +26,32 @@ pid="$1"; target="$2"; new="$3"; folder="$4"
 i=0
 while kill -0 "$pid" 2>/dev/null; do
   sleep 2; i=$((i+1))
-  [ "$i" -ge 43200 ] && exit 1
+  if [ "$i" -ge 43200 ]; then
+    rm -rf "$folder"
+    exit 1
+  fi
 done
 backup="$target.previous-update"
 rm -rf "$backup"
-mv "$target" "$backup" || exit 1
-if /usr/bin/ditto "$new" "$target"; then
-  rm -rf "$backup"
-else
-  rm -rf "$target"; mv "$backup" "$target"
+if ! mv "$target" "$backup"; then
+  rm -rf "$folder"
+  exit 1
 fi
-/usr/bin/xattr -dr com.apple.quarantine "$target" 2>/dev/null
-/usr/bin/open "$target"
+if /usr/bin/ditto "$new" "$target"; then
+  /usr/bin/xattr -dr com.apple.quarantine "$target" 2>/dev/null
+  if /usr/bin/open "$target"; then
+    rm -rf "$backup"
+    rm -rf "$folder"
+    exit 0
+  fi
+fi
+rm -rf "$target"
+if mv "$backup" "$target"; then
+  /usr/bin/xattr -dr com.apple.quarantine "$target" 2>/dev/null
+  /usr/bin/open "$target"
+fi
 rm -rf "$folder"
+exit 1
 '''
 
 

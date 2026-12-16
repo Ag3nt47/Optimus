@@ -472,12 +472,7 @@ class StartupUpdateController(QObject):
             self._fallback('Optimus update cancelled. The current version is still open.')
             return
         if not (isinstance(result, dict) and result.get('status') == 'dispatched' and result.get('started') is True):
-            if self._progress is not None:
-                self._progress.settled('Update not applied; continuing the current version.')
-                self._progress.close()
-                self._progress = None
-            self._accepted_update = False
-            self._fallback('The Optimus update could not be prepared; continuing the current version.')
+            self._macos_stage_failed(result.get('reason') if isinstance(result, dict) else None)
             return
         self._badge('restarting')
         if self._progress is not None:
@@ -507,6 +502,21 @@ class StartupUpdateController(QObject):
             if notice is not None:
                 notice.setText(notice.text().split('\n', 1)[0] + '\nUpdate ready · installs when you quit Optimus')
             self._fallback(note)
+
+    def _macos_stage_failed(self, reason):
+        if self.cancel.is_set():
+            note = 'Optimus update cancelled.'
+        else:
+            note = 'Optimus could not prepare the update. Continuing the current version.'
+            if detail := str(reason or '').strip()[:400]:
+                note += ' ' + detail
+            self._badge('failed', detail=note)
+        if self._progress is not None:
+            self._progress.settled(note)
+            self._progress.close()
+            self._progress = None
+        self._accepted_update = False
+        self._fallback(note)
 
     def _staged(self, result):
         if (isinstance(result, dict) and result.get('status') == 'staged'
@@ -712,12 +722,8 @@ class StartupUpdateController(QObject):
             self.window.status.setText('The update restart approval could not be revoked. Maintenance and automatic exit remain paused for review.')
             return
         if getattr(self, '_macos_update', False) and phase == 'stage':
-            # A failed Mac download leaves the current version fully usable.
-            if self._progress is not None:
-                self._progress.settled('Update not applied; continuing the current version.')
-                self._progress.close()
-                self._progress = None
-            self._accepted_update = False
+            self._macos_stage_failed(error)
+            return
         self._fallback('Optimus update ' + phase + ' was unavailable. ' + str(error)[:400])
 
     def request_safe_stop(self):
