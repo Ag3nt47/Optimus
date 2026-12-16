@@ -2,6 +2,8 @@ import os
 from pathlib import Path
 import subprocess
 
+import pytest
+
 from optimus import macos_self_update
 
 
@@ -25,6 +27,8 @@ def _bundle(path, version):
 
 
 def _helper_fixture(tmp_path, *, copy_succeeds=True, fail_open_version=''):
+    if os.name == 'nt':
+        pytest.skip('The macOS updater helper fixture requires POSIX /bin/sh.')
     commands = tmp_path / 'commands'
     commands.mkdir()
     ditto = commands / 'ditto'
