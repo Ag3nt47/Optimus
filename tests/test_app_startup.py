@@ -242,9 +242,10 @@ def test_normal_gui_never_dispatches_legacy_startup_scans(monkeypatch, tmp_path)
     backend.analysis_start.assert_not_called()
 
 
-def test_startup_update_gate_hands_off_to_saved_updates_before_cleanup_review(monkeypatch, tmp_path):
+def test_startup_update_gate_hands_off_to_cleanup_review_without_an_update_pass(monkeypatch, tmp_path):
     import optimus.backend
-    backend = SimpleNamespace(data_dir=tmp_path, preferences=Mock(return_value={}), close=Mock())
+    backend = SimpleNamespace(data_dir=tmp_path, preferences=Mock(return_value={}), close=Mock(),
+        continue_updates=Mock(), optimize=Mock())
     monkeypatch.setattr(optimus.backend, 'Backend', lambda: backend)
     monkeypatch.setattr(app.sys, 'platform', 'win32')
     monkeypatch.setattr(app, 'ctypes', SimpleNamespace(windll=SimpleNamespace(shell32=Mock())))
@@ -252,27 +253,29 @@ def test_startup_update_gate_hands_off_to_saved_updates_before_cleanup_review(mo
     window._quitting = window._close_when_idle = window._emergency_stopping = False
     window._self_update_controller = None
     window.session_approved.return_value = False
-    saved, self_update = Mock(), Mock()
+    self_update = Mock()
 
     with patch('PySide6.QtWidgets.QApplication', return_value=gui), \
          patch('PySide6.QtCore.QTimer') as timer, patch('PySide6.QtGui.QIcon'), \
          patch('optimus.ui.OptimusWindow', return_value=window), \
          patch('optimus.gui_startup.SetupAutomationController', return_value=cadence), \
-         patch('optimus.saved_updates_ui.SavedUpdatesController', return_value=saved) as saved_factory, \
+         patch('optimus.continue_updates.run_saved_updates') as update_pass, \
          patch('optimus.self_update_ui.StartupUpdateController', return_value=self_update) as update_factory:
         def event_loop():
             begin = next(call.args[1] for call in timer.singleShot.call_args_list if call.args[0] == 0)
             begin()
+            # App and driver updates are Auto Clean stages: the self-update
+            # check hands straight to the launch review.
             update_factory.assert_called_once_with(window, backend, resume_id=None,
-                                                   continue_startup=saved.start)
+                                                   continue_startup=window.review_launch)
             self_update.start.assert_called_once_with()
             automatic_tick = timer.return_value.timeout.connect.call_args.args[0]
             automatic_tick()
-            saved.tick.assert_called_once_with()
             cadence.tick.assert_not_called()
             window.invalidate_session_review.assert_called_once()
             return 0
         gui.exec.side_effect = event_loop
         assert app.main([]) == 0
-    saved_factory.assert_called_once()
-    assert saved_factory.call_args.kwargs['continue_startup'] == window.review_launch
+    update_pass.assert_not_called()
+    backend.continue_updates.assert_not_called()
+    backend.optimize.assert_not_called()

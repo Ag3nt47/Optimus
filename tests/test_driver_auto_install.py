@@ -7,7 +7,6 @@ import pytest
 from optimus import workflow
 from optimus.automation import CURRENT_SETUP_VERSION
 from optimus.automated_system import validate_driver_apply_approval
-from optimus.saved_updates_ui import approved_update_scopes
 from optimus.workflow import DEFAULTS, Preferences
 
 
@@ -34,12 +33,6 @@ def test_install_all_offers_pass_the_native_boundary_check():
     validate_driver_apply_approval(record, _all_drivers())
     with pytest.raises(ValueError):
         validate_driver_apply_approval(record, _all_drivers(driver_policy='review'))
-
-
-def test_install_all_counts_as_an_approved_update_scope():
-    settings = Preferences.validate(_all_drivers())
-    backend = SimpleNamespace(system='win32', preferences=lambda: copy.deepcopy(settings))
-    assert approved_update_scopes(backend)[1] is True
 
 
 def test_existing_windows_settings_turn_on_driver_auto_install_once(tmp_path, monkeypatch):

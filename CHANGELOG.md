@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.66
+
+- Opening Optimus no longer starts with a separate app and driver update pass.
+  Recent versions searched for and installed app and driver updates first on a
+  launch with saved update approvals, with the main button disabled, and only
+  then showed the Auto Clean review; Auto Clean then checked the same updates
+  again.
+  The launch now goes from the Optimus self-update check straight to the review
+  (or straight into an approved unattended Auto Clean). App and driver updates
+  still install as Auto Clean stages, alongside cleanup, under the same saved
+  approvals. If you choose *Adjust settings* instead of Auto Clean, no updates
+  are installed on that launch.
+
 ## 0.12.65
 
 - The Mac self-update now picks the download for the Mac's real processor

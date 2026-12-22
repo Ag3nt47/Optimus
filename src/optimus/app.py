@@ -502,24 +502,17 @@ def _show_gui(backend, args, elevation, instance, staged_restart, close):
             controller = SetupAutomationController(backend, window, modal_active=lambda: app.activeModalWidget() is not None)
             controller.stop()  # No cadence or first-run prompt before launch review.
             window._automation_controller = controller
-            from .saved_updates_ui import SavedUpdatesController
-            saved_updates = SavedUpdatesController(backend, window,
-                continue_startup=window.review_launch,
-                modal_active=lambda: app.activeModalWidget() is not None)
-            window._saved_updates_controller = saved_updates
             timer = QTimer(window)
             timer.setInterval(30000)
             def automatic_tick():
                 if getattr(window, '_emergency_stopping', False) is True:
                     return
-                saved_updates.tick()
                 if not window.session_approved():
                     window.invalidate_session_review('Saved actions changed. Automatic maintenance is paused until reviewed.')
                     return
                 controller.tick()
             timer.timeout.connect(automatic_tick)
             app.aboutToQuit.connect(controller.stop)
-            app.aboutToQuit.connect(saved_updates.shutdown)
             app.aboutToQuit.connect(timer.stop)
             window._automation_timer = timer
 
@@ -568,6 +561,8 @@ def _show_gui(backend, args, elevation, instance, staged_restart, close):
             # Maintenance belongs to the normal reviewed or saved cadence.
             # Opening or restarting the GUI must not dispatch an independent
             # updater/antimalware pass, including for legacy startup opt-ins.
+            # App and driver updates run as stages of Auto Clean, so the
+            # self-update check hands straight to the launch review.
             def begin_startup_review():
                 if window._quitting or window._close_when_idle or getattr(window, '_emergency_stopping', False) is True:
                     return
@@ -578,7 +573,7 @@ def _show_gui(backend, args, elevation, instance, staged_restart, close):
                     return
                 window._self_update_controller = StartupUpdateController(window, backend,
                     resume_id=getattr(args, 'self_update_resume', None),
-                    continue_startup=saved_updates.start)
+                    continue_startup=window.review_launch)
                 window._self_update_controller.start()
             QTimer.singleShot(0, begin_startup_review)
 
