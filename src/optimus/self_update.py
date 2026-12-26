@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import hmac
+import http.client
 import json
 import math
 import os
@@ -20,6 +21,7 @@ from pathlib import Path, PurePosixPath
 import platform
 import re
 import shutil
+import ssl
 import stat
 import struct
 import subprocess
@@ -50,6 +52,9 @@ _MAX_EXPANDED = 2 * 1024 ** 3
 _MAX_FILES = 20000
 _RESERVE = 2 * 1024 ** 3
 _TTL = 1800
+# The sign-in Craft updater has no window and never touches Releases or saved
+# choices. It can run for an hour, so it must not block a side-by-side update.
+_BACKGROUND_COMMAND = ['--craft-updates-only']
 
 
 def _digest(raw):
@@ -161,16 +166,62 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, response, code, message, headers, url)
 
 
+_NETWORK_ERRORS = (urllib.error.URLError, TimeoutError, ConnectionError, ssl.SSLError, http.client.HTTPException)
+_RETRIES = 5
+
+
+def _transient(error):
+    """A dropped or stalled connection is worth another try; a refusal is not.
+
+    Optimus checks for its update right after sign-in, when Wi-Fi may still be
+    settling or a VPN may connect and replace the route under an open download.
+    """
+    if isinstance(error, ssl.SSLCertVerificationError) or isinstance(getattr(error, 'reason', None), ssl.SSLCertVerificationError):
+        return False
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in (408, 500, 502, 503, 504)
+    return isinstance(error, _NETWORK_ERRORS)
+
+
+def _pause(seconds, event=None):
+    if event is not None: event.wait(seconds)
+    else: time.sleep(seconds)
+
+
+def _resumed(response, offset, size):
+    """True when the server continues at exactly the requested byte; False when it sends the whole file again."""
+    status = getattr(response, 'status', None)
+    if status == 200:
+        return False
+    expected = 'bytes ' + str(offset) + '-' + str(size - 1) + '/' + str(size)
+    if status != 206 or (response.headers.get('Content-Range') or '').strip() != expected:
+        raise ValueError('The release download resumed at an unexpected position.')
+    return True
+
+
 class GitHubTransport:
     """Unauthenticated public requests; no signed redirect URL is persisted."""
-    def _open(self, url, accept):
+    def _open(self, url, accept, offset=0):
         _tls(url)
         opener = urllib.request.build_opener(_Redirects(), urllib.request.HTTPSHandler(context=create_update_tls_context()))
-        request = urllib.request.Request(url, headers={'User-Agent': 'Optimus-Self-Update', 'Accept': accept,
-            'X-GitHub-Api-Version': '2022-11-28', 'Accept-Encoding': 'identity'})
+        headers = {'User-Agent': 'Optimus-Self-Update', 'Accept': accept,
+            'X-GitHub-Api-Version': '2022-11-28', 'Accept-Encoding': 'identity'}
+        if offset:
+            headers['Range'] = 'bytes=' + str(offset) + '-'
+        request = urllib.request.Request(url, headers=headers)
         return opener.open(request, timeout=15)
 
     def get_json(self, url, *, cancel_event=None):
+        failures = 0
+        while True:
+            try:
+                return self._get_json(url, cancel_event)
+            except Exception as error:
+                failures += 1
+                if failures > 2 or not _transient(error): raise
+            _pause(2 * failures, cancel_event)
+
+    def _get_json(self, url, cancel_event):
         deadline = time.monotonic() + 30
         chunks, total = [], 0
         _check(cancel_event,deadline)
@@ -190,23 +241,48 @@ class GitHubTransport:
         return json.loads(b''.join(chunks))
 
     def download(self, asset, destination, *, cancel_event=None, progress_callback=None):
-        deadline, total = time.monotonic() + 600, 0
+        deadline, total, failures = time.monotonic() + 600, 0, 0
         digest = hashlib.sha256()
-        with self._open(asset['api_url'], 'application/octet-stream') as response, Path(destination).open('xb') as stream:
-            _tls(response.geturl())
+        def report(description):
+            if progress_callback:
+                progress_callback({'phase': 'download', 'description': description,
+                                   'received': total, 'total': asset['size'], 'bytes_received':total,
+                                   'bytes_total':asset['size'], 'percentage': int(total * 100 / asset['size'])})
+        with Path(destination).open('xb') as stream:
             while True:
                 _check(cancel_event, deadline)
-                block = response.read1(1024 ** 2)
-                if not block:
+                before, interruption = total, None
+                try:
+                    with self._open(asset['api_url'], 'application/octet-stream', offset=total) as response:
+                        _tls(response.geturl())
+                        if total and not _resumed(response, total, asset['size']):
+                            stream.seek(0); stream.truncate()
+                            total = before = 0; digest = hashlib.sha256()
+                        while True:
+                            _check(cancel_event, deadline)
+                            block = response.read1(1024 ** 2)
+                            if not block:
+                                break
+                            total += len(block)
+                            if total > asset['size'] or total > _MAX_DOWNLOAD:
+                                raise ValueError('The release download exceeds its exact approved size.')
+                            stream.write(block); digest.update(block)
+                            report('Downloading ' + asset['name'])
+                except Exception as error:
+                    if not _transient(error): raise
+                    interruption = error
+                if total == asset['size']:
                     break
-                total += len(block)
-                if total > asset['size'] or total > _MAX_DOWNLOAD:
-                    raise ValueError('The release download exceeds its exact approved size.')
-                stream.write(block); digest.update(block)
-                if progress_callback:
-                    progress_callback({'phase': 'download', 'description': 'Downloading ' + asset['name'],
-                                       'received': total, 'total': asset['size'], 'bytes_received':total,
-                                       'bytes_total':asset['size'], 'percentage': int(total * 100 / asset['size'])})
+                # The connection dropped, stalled or closed early. Continue from
+                # the bytes already on disk; the final size and digest check
+                # below still covers the whole file. Give up after repeated
+                # attempts that receive nothing, or at the overall time limit.
+                failures = 1 if total > before else failures + 1
+                if failures > _RETRIES:
+                    if interruption is not None: raise interruption
+                    break
+                report('Connection interrupted. Resuming the download of ' + asset['name'])
+                _pause(min(2 ** failures, 15), cancel_event)
             stream.flush(); os.fsync(stream.fileno())
         if total != asset['size'] or digest.hexdigest() != asset['sha256']:
             raise ValueError('The downloaded asset differs from its approved GitHub digest or size.')
@@ -379,7 +455,19 @@ class NativeUpdateProcess:
 
     def other_instances(self):
         import psutil
-        return [p.pid for p in psutil.process_iter(['name']) if p.pid != os.getpid() and (p.info['name'] or '').casefold() == 'optimus.exe']
+        found = []
+        for process in psutil.process_iter(['name']):
+            if process.pid == os.getpid() or (process.info['name'] or '').casefold() != 'optimus.exe':
+                continue
+            try:
+                arguments = process.cmdline()[1:]
+            except psutil.NoSuchProcess:
+                continue
+            except (psutil.Error, OSError):
+                arguments = None  # Unreadable: treat it as a conflicting window.
+            if arguments != _BACKGROUND_COMMAND:
+                found.append(process.pid)
+        return found
 
     def launch(self, executable, arguments, *, background=False):
         if any(os.environ.get(name) for name in ('OPTIMUS_SOURCE_WORKSPACE', 'OPTIMUS_ORIGINAL_SOURCE')):
@@ -568,11 +656,37 @@ class SelfUpdater:
         except Exception as error:
             return {'status':'unavailable','offer':None,'reason':'The public release check could not be verified (' + type(error).__name__ + ').'}
 
+    def _require_single_instance(self):
+        """Refuse while this window is still open, not after it has closed."""
+        if self._native().other_instances():
+            raise RuntimeError('Another Optimus process is running. Close it, then restart Optimus to update.')
+
+    def _reuse_download(self, asset, destination, cancel_event=None):
+        """Copy an identical archive kept by an earlier attempt; False downloads it."""
+        try:
+            folders = [row for row in self.directory.iterdir() if _ID.fullmatch(row.name) and row != destination.parent]
+        except OSError:
+            return False
+        for folder in folders:
+            source = folder / asset['name']
+            try:
+                info = _ordinary_data_path(source, file=True)
+                if info is None or info.st_size != asset['size']:
+                    continue
+                if _hash_file(source, maximum=asset['size'], event=cancel_event)['sha256'] != asset['sha256']:
+                    continue
+                shutil.copyfile(source, destination)
+                return True
+            except (OSError, ValueError):
+                destination.unlink(missing_ok=True)
+        return False
+
     def stage(self, offer, *, confirmed=False, cancel_event=None, progress_callback=None):
         if confirmed is not True: raise ValueError('Choose Yes for this exact public release before staging it.')
         if not isinstance(offer,dict) or type(offer.get('release_id')) is not int or offer['release_id'] <= 0:
             raise ValueError('An exact previously checked public release identity is required.')
         self._managed(); binding, preferences, locator = self._binding(); _check(cancel_event)
+        self._require_single_instance()
         expected = release_offer(self._transport().get_json(API + '/releases/' + str(offer.get('release_id')),cancel_event=cancel_event),
                                  self.current_version,asset_name(self.system,self.machine))
         if expected is None or expected != offer: raise ValueError('The approved release or asset identity changed; review the new offer.')
@@ -584,7 +698,8 @@ class SelfUpdater:
         created = self.clock()
         if shutil.disk_usage(folder).free < offer['asset']['size'] + _RESERVE: raise OSError('The update would consume the reserved destination buffer.')
         for asset in (offer['checksums'],offer['asset']):
-            self._transport().download(asset,folder / asset['name'],cancel_event=cancel_event,progress_callback=progress_callback)
+            if not self._reuse_download(asset,folder / asset['name'],cancel_event):
+                self._transport().download(asset,folder / asset['name'],cancel_event=cancel_event,progress_callback=progress_callback)
             actual = _hash_file(folder / asset['name'],maximum=asset['size'],event=cancel_event)
             if actual != {'size':asset['size'],'sha256':asset['sha256']}: raise ValueError('The downloaded asset failed independent digest/size readback.')
         checksums = _checksums(_read(folder / 'SHA256SUMS.txt',65536))
@@ -647,6 +762,7 @@ class SelfUpdater:
     def dispatch_worker(self, handoff_id):
         value,folder = self._load(handoff_id,'handoff.json'); self._verify_stage(value,folder)
         self._not_revoked(handoff_id,folder)
+        self._require_single_instance()
         self._write(folder,'dispatch-intent.json',{'id':handoff_id,'owner':self._owner(),'expires_at':value['expires_at'],'at_most_once':True})
         self._not_revoked(handoff_id,folder)
         result = self._native().launch(value['binding']['old_executable'],['--self-update-worker',handoff_id],background=True)

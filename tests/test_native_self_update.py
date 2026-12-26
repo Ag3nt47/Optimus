@@ -477,6 +477,38 @@ def test_other_gui_or_unknown_launcher_outcome_keeps_resume_unavailable(updater)
     assert not (p.service.directory / identity / 'ready.json').exists()
 
 
+def test_other_instance_is_refused_before_download_and_before_the_window_closes(updater):
+    p=updater;offer=p.service.check()['offer'];p.native.others=[999]
+    with pytest.raises(RuntimeError,match='Another Optimus process'):p.service.stage(offer,confirmed=True)
+    assert not any('assets' in url for url in p.transport.requests)
+    p.native.others=[];identity=staged(p)['stage_id'];p.service.prepare_handoff(identity);p.native.others=[999]
+    with pytest.raises(RuntimeError,match='Another Optimus process'):p.service.dispatch_worker(identity)
+    assert not p.native.launches and not (p.service.directory / identity / 'dispatch-intent.json').exists()
+
+
+def test_only_the_windowless_craft_updater_is_not_another_instance(monkeypatch):
+    import psutil
+    def process(pid,arguments,name='Optimus.exe'):
+        command=Mock(side_effect=arguments) if isinstance(arguments,Exception) else Mock(return_value=['Optimus.exe',*arguments])
+        return SimpleNamespace(pid=pid,info={'name':name},cmdline=command)
+    rows=[process(os.getpid(),[]),process(900001,['--craft-updates-only']),process(900002,[]),
+          process(900003,['--continue-updates']),process(900004,psutil.AccessDenied(900004)),
+          process(900005,psutil.NoSuchProcess(900005)),process(900006,[],'other.exe'),
+          process(900007,['--craft-updates-only','--extra'])]
+    monkeypatch.setattr(psutil,'process_iter',lambda fields:rows)
+    assert module.NativeUpdateProcess().other_instances()==[900002,900003,900004,900007]
+
+
+@pytest.mark.parametrize('damaged',[False,True])
+def test_retry_reuses_only_an_intact_earlier_download(updater,damaged):
+    p=updater;first=staged(p)['stage_id'];saved=p.service.directory / first / 'Optimus-Windows-x64.zip'
+    if damaged:saved.write_bytes(b'x' * saved.stat().st_size)
+    p.transport.requests=[];second=staged(p)['stage_id']
+    assert second!=first
+    assert (module.API + '/releases/assets/1' in p.transport.requests) is damaged
+    assert (p.service.directory / second / 'Optimus-Windows-x64.zip').read_bytes()==p.transport.data['Optimus-Windows-x64.zip']
+
+
 def test_unknown_launcher_outcome_preserves_old_data_and_never_blindly_restarts(updater):
     p=updater;identity=handoff(p)
     p.launchers.retarget.return_value.update(outcomeKnown=False)
@@ -756,6 +788,116 @@ def test_transport_digest_size_progress_and_no_token_headers_are_verified(tmp_pa
     transport.download(asset,tmp_path / 'fixture.zip',progress_callback=progress.append)
     assert progress[-1]['bytes_received']==len(content) and progress[-1]['bytes_total']==len(content)
     assert 'token' not in json.dumps(progress)
+
+
+class _Interrupted(io.BytesIO):
+    """A response that delivers its bytes, then fails or closes like a dropped connection."""
+    def __init__(self, content, *, error=None, status=200, content_range=None):
+        super().__init__(content)
+        self.error, self.status = error, status
+        self.headers = {'Content-Range': content_range} if content_range else {}
+    def geturl(self): return 'https://release-assets.githubusercontent.com/fixture'
+    def read1(self, size=-1):
+        block = super().read1(4)
+        if not block and self.error is not None: raise self.error
+        return block
+
+
+def _transport(monkeypatch, responses):
+    transport = module.GitHubTransport(); transport._open = Mock(side_effect=responses)
+    pauses = []
+    monkeypatch.setattr(module, '_pause', lambda seconds, event=None: pauses.append(seconds))
+    return transport, pauses
+
+
+def _asset(content):
+    return {'name':'Optimus-Windows-x64.zip','api_url':module.API + '/releases/assets/1','size':len(content),
+            'sha256':hashlib.sha256(content).hexdigest()}
+
+
+@pytest.mark.parametrize('error',[TimeoutError('The read operation timed out'),ConnectionResetError(10054,'reset'),
+                                  module.urllib.error.URLError(OSError('network changed')),None])
+def test_interrupted_download_resumes_from_the_received_bytes(tmp_path, monkeypatch, error):
+    # A VPN connecting just after sign-in replaces the route under the open download.
+    content = b'0123456789abcdefghij'
+    transport, pauses = _transport(monkeypatch, [
+        _Interrupted(content[:8], error=error),
+        _Interrupted(content[8:], status=206, content_range='bytes 8-19/20')])
+    progress = []
+    transport.download(_asset(content), tmp_path / 'fixture.zip', progress_callback=progress.append)
+    assert (tmp_path / 'fixture.zip').read_bytes() == content
+    assert [call.kwargs['offset'] for call in transport._open.call_args_list] == [0, 8]
+    assert pauses == [2]
+    assert any(row['description'].startswith('Connection interrupted') and row['bytes_received'] == 8 for row in progress)
+    assert progress[-1]['bytes_received'] == len(content)
+
+
+def test_download_starts_over_when_the_server_ignores_the_resume_position(tmp_path, monkeypatch):
+    content = b'0123456789abcdefghij'
+    transport, _ = _transport(monkeypatch, [_Interrupted(content[:8], error=TimeoutError()), _Interrupted(content)])
+    transport.download(_asset(content), tmp_path / 'fixture.zip')
+    assert (tmp_path / 'fixture.zip').read_bytes() == content
+
+
+def test_download_refuses_a_resume_at_the_wrong_position(tmp_path, monkeypatch):
+    content = b'0123456789abcdefghij'
+    transport, _ = _transport(monkeypatch, [_Interrupted(content[:8], error=TimeoutError()),
+        _Interrupted(content[4:], status=206, content_range='bytes 4-19/20')])
+    with pytest.raises(ValueError, match='unexpected position'):
+        transport.download(_asset(content), tmp_path / 'fixture.zip')
+
+
+def test_download_gives_up_after_repeated_attempts_without_progress(tmp_path, monkeypatch):
+    content = b'0123456789abcdefghij'
+    transport, pauses = _transport(monkeypatch, lambda *args, **kwargs: _Interrupted(b'', error=TimeoutError('stalled')))
+    with pytest.raises(TimeoutError, match='stalled'):
+        transport.download(_asset(content), tmp_path / 'fixture.zip')
+    assert transport._open.call_count == module._RETRIES + 1 and pauses == [2, 4, 8, 15, 15]
+
+
+def test_download_that_keeps_closing_early_still_fails_its_size_check(tmp_path, monkeypatch):
+    content = b'0123456789abcdefghij'
+    transport, _ = _transport(monkeypatch, lambda *args, **kwargs: _Interrupted(b''))
+    with pytest.raises(ValueError, match='digest or size'):
+        transport.download(_asset(content), tmp_path / 'fixture.zip')
+    assert transport._open.call_count == module._RETRIES + 1
+
+
+@pytest.mark.parametrize('error',[
+    module.urllib.error.HTTPError(module.API, 404, 'Not Found', {}, None),
+    module.urllib.error.HTTPError(module.API, 403, 'rate limited', {}, None),
+    module.urllib.error.URLError(module.ssl.SSLCertVerificationError('untrusted')),
+    ValueError('Only approved HTTPS GitHub release endpoints are allowed.')])
+def test_refusals_are_not_retried(tmp_path, monkeypatch, error):
+    transport, pauses = _transport(monkeypatch, error)
+    with pytest.raises(type(error)):
+        transport.download(_asset(b'fixture'), tmp_path / 'fixture.zip')
+    with pytest.raises(type(error)):
+        transport.get_json(module.API + '/releases/latest')
+    assert transport._open.call_count == 2 and pauses == []
+
+
+def test_cancelling_while_waiting_to_resume_stops_the_download(tmp_path, monkeypatch):
+    content = b'0123456789abcdefghij'
+    cancel = threading.Event()
+    transport, _ = _transport(monkeypatch, lambda *args, **kwargs: _Interrupted(content[:8], error=TimeoutError()))
+    monkeypatch.setattr(module, '_pause', lambda seconds, event=None: event.set())
+    with pytest.raises(RuntimeError, match='cancelled'):
+        transport.download(_asset(content), tmp_path / 'fixture.zip', cancel_event=cancel)
+    assert transport._open.call_count == 1
+
+
+def test_release_check_retries_a_dropped_connection(monkeypatch):
+    class Response(io.BytesIO):
+        def geturl(self): return module.API + '/releases/latest'
+    transport, pauses = _transport(monkeypatch, [module.urllib.error.URLError(OSError('network changed')),
+                                                 Response(b'{"tag_name":"v0.11.7"}')])
+    assert transport.get_json(module.API + '/releases/latest') == {'tag_name': 'v0.11.7'}
+    assert pauses == [2]
+    transport, pauses = _transport(monkeypatch, lambda *args, **kwargs: (_ for _ in ()).throw(TimeoutError('stalled')))
+    with pytest.raises(TimeoutError):
+        transport.get_json(module.API + '/releases/latest')
+    assert transport._open.call_count == 3 and pauses == [2, 4]
 
 
 def test_worker_main_has_only_known_cli_exit_codes(monkeypatch):

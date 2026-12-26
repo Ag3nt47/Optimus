@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.67
+
+- Windows self-update no longer closes Optimus and then gives up. The sign-in
+  Craft app updater runs as a windowless `Optimus.exe` for up to an hour, and
+  the update worker mistook it for a second open Optimus after the window had
+  already closed. That one command no longer blocks an update.
+- If another Optimus really is running, the update now stops before the
+  download, or before the window closes, and says why.
+- A retried update reuses a complete, checksum-verified download from an
+  earlier attempt. A dropped connection resumes from the bytes already
+  received instead of failing the update.
+
 ## 0.12.66
 
 - Opening Optimus no longer starts with a separate app and driver update pass.
